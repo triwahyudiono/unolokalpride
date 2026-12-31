@@ -1571,7 +1571,17 @@ peer.on('error', err => {
         function renderOpponents() {
             const container = document.getElementById('opponentsContainer');
             const curr = gameState.players[gameState.currentPlayerIndex];
-            const others = gameState.players.filter(p => p.id !== myId);
+            const n = gameState.players.length;
+			const myIdx = gameState.players.findIndex(p => p.id === myId);
+			const others = [];
+			if (myIdx >= 0 && n > 1) {
+    		// Susun mulai dari pemain tepat setelah saya (searah jarum jam)
+    		for (let step = 1; step < n; step++) {
+        	others.push(gameState.players[(myIdx + step) % n]);
+    		}
+			} else {
+    		others.push(...gameState.players.filter(p => p.id !== myId));
+			};
             const me = gameState.players.find(p => p.id === myId);
             const now = Date.now();
 

@@ -855,6 +855,17 @@
         }
 
         function joinRoom() {
+            const connectTimeout = setTimeout(() => {
+    if (!connOpened) {
+        document.getElementById('connStatusText').textContent = 'Timeout Konek';
+        showToast('Gagal buka kanal P2P ke WAWA. Coba kode room baru atau cek Console.', 'error');
+    }
+}, 8000);
+
+hostConn.on('open', () => {
+    clearTimeout(connectTimeout);
+    sendJoin();
+});
             SoundEngine.unlock();
             cleanupPeer();
             myName = document.getElementById('inputPlayerName').value.trim() || 'Pemain_PC';

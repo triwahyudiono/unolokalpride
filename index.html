@@ -730,23 +730,50 @@
                 }
             });
 
-            gameState.players.splice(idx, 1);
-            if (gameState.standings?.length) {
-                gameState.standings = gameState.standings.filter(s => s.id !== targetId);
-            }
-            if (gameState.players.length === 0) {
-                gameState.currentPlayerIndex = 0;
-            } else if (gameState.currentPlayerIndex >= gameState.players.length) {
-                gameState.currentPlayerIndex = 0;
-            }
+            const wasCurrentTurn = (idx === gameState.currentPlayerIndex);
+const currentTurnPlayerId = gameState.players[gameState.currentPlayerIndex]?.id;
 
-            if (gameState.status === 'playing') {
-                const active = gameState.players.filter(p => p.finishedRank === null);
-                if (active.length <= 1) finalizeRoundRankings(active[0] || null);
-            }
-            const msg = `Host mengeluarkan ${target.name} (${reason}).`;
-            gameState.lastLog = msg;
-            broadcastToast(msg, 'warn');
+gameState.players.splice(idx, 1);
+if (gameState.standings?.length) {
+    gameState.standings = gameState.standings.filter(s => s.id !== targetId);
+}
+
+if (gameState.players.length === 0) {
+    gameState.currentPlayerIndex = 0;
+} else if (wasCurrentTurn) {
+    // Arahkan ke indeks yang sama (yang otomatis jadi pemain berikutnya setelah splice),
+    // lalu lompati pemain yang sudah finish jika ada.
+    gameState.currentPlayerIndex = idx % gameState.players.length;
+    let guard = 0;
+    while (
+        gameState.players[gameState.currentPlayerIndex]?.finishedRank !== null &&
+        guard < gameState.players.length
+    ) {
+        gameState.currentPlayerIndex = (gameState.currentPlayerIndex + gameState.direction + gameState.players.length) % gameState.players.length;
+        guard++;
+    }
+    gameState.turnSeq = (gameState.turnSeq || 0) + 1;
+} else {
+    const newIdx = gameState.players.findIndex(p => p.id === currentTurnPlayerId);
+    gameState.currentPlayerIndex = newIdx >= 0 ? newIdx : (idx % gameState.players.length);
+}
+
+if (gameState.status === 'playing') {
+    const active = gameState.players.filter(p => p.finishedRank === null);
+    if (active.length <= 1) {
+        finalizeRoundRankings(active[0] || null);
+    } else if (wasCurrentTurn) {
+        // Kalau pemain yang di-kick punya tumpukan penalti aktif, amankan agar tidak menggantung
+        gameState.pendingDraw = 0;
+    }
+}
+
+scheduledBotKey = null;
+const msg = `Host mengeluarkan ${target.name} (${reason}).`;
+gameState.lastLog = msg;
+broadcastToast(msg, 'warn');
+broadcast();
+if (gameState.status === 'playing') scheduleBot();
             broadcast();
         }
 

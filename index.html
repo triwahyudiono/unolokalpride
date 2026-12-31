@@ -28,7 +28,7 @@
         }
         .uno-card:not(.uno-card-back)::before {
             content: ''; position: absolute; width: 125%; height: 76%;
-            background: rgba(255, 255, 255, 0.94); border-radius: 50%; transform: rotate(-30deg); z-index: 1;
+            background: rgba(255, 255, 255, 0.94); border-radius: 50%; transform: rotate(-30deg); z-1;
         }
         .uno-card-center { position: relative; z-index: 2; font-family: 'Fredoka', sans-serif; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; }
         .uno-corner { position: absolute; z-index: 2; font-family: 'Fredoka', sans-serif; font-weight: 700; color: #fff; text-shadow: 1px 1.5px 2px rgba(0,0,0,0.7); line-height: 1; display: flex; align-items: center; justify-content: center; }
@@ -255,7 +255,6 @@
             <div id="tableOval" class="relative w-full max-w-4xl mx-auto bg-gradient-to-b from-emerald-950/60 to-slate-900/85 border-2 border-slate-700/80 flex items-center justify-center">
                 <div id="opponentsContainer" class="absolute inset-0 pointer-events-none"></div>
 
-                <!-- ANIMASI DIREKSI PERMAINAN -->
                 <div id="directionRingWrap" class="pointer-events-none absolute z-0 flex items-center justify-center w-52 h-52 sm:w-64 sm:h-64 translate-y-4">
                     <svg id="directionRing" viewBox="0 0 120 120" class="w-full h-full dir-cw opacity-45 text-sky-300">
                         <circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="14 10" />
@@ -289,7 +288,6 @@
                     <span id="chatFeedText" class="hidden px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/60 text-[10px] text-amber-200 max-w-xs truncate"></span>
                 </div>
 
-                <!-- OVERLAY KLASEMEN RONDE (MENUNGGU HOST MULAI LAGI) -->
                 <div id="roundResultOverlay" class="hidden absolute inset-0 z-30 bg-slate-950/90 backdrop-blur-sm rounded-[110px] flex flex-col items-center justify-center p-5 text-center">
                     <div id="roundResultTitle" class="font-uno text-xl font-bold text-amber-400 mb-1">Klasemen Ronde</div>
                     <div id="roundRestartCountdown" class="text-xs text-slate-300 mb-3">Menunggu Host menekan Mulai Ronde Baru...</div>
@@ -341,15 +339,25 @@
 
     <script>
         const PEER_CONFIG = {
-            config: {
-                iceServers: [
-                    { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:global.stun.twilio.com:3478' }
+    debug: 1,
+    config: {
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            {
+                urls: [
+                    'turn:free.expressturn.com:3478?transport=udp',
+                    'turn:free.expressturn.com:3478?transport=tcp'
                 ],
-                iceTransportPolicy: 'all'
+                username: '000000002114146189',
+                credential: 'qnjEbYlfyDLwc3ckNhowpLOQS4E='
             }
-        };
+        ],
+        iceTransportPolicy: 'all',
+        iceCandidatePoolSize: 4
+    }
+};
+
         const UNO_AUDIO_URL = 'https://triwahyudiono.github.io/unolokalpride/uno-shout.mp3';
         const COLORS = ['red', 'blue', 'green', 'yellow'];
         const COLOR_LABELS = { red: 'Merah', blue: 'Biru', green: 'Hijau', yellow: 'Kuning' };
@@ -832,7 +840,10 @@
 
             document.getElementById('connStatusText').textContent = 'Menyiapkan Room...';
             peer = new Peer('uno_cangkulan_' + roomCode, PEER_CONFIG);
-            peer.on('open', () => initHostRoom(false));
+            peer.on('open', (id) => {
+                console.log('[PeerHost OPEN]', id);
+                initHostRoom(false);
+            });
             peer.on('connection', conn => {
                 conn.on('open', () => {
                     clientConns[conn.peer] = conn;
@@ -845,6 +856,7 @@
                 });
             });
             peer.on('error', err => {
+                console.warn('[PeerHost ERR]', err?.type, err);
                 if (err?.type === 'unavailable-id' && canResumeHost) {
                     showToast('ID room masih ditahan server sebentar, memulihkan sesi lokal...', 'warn');
                     initHostRoom(true);
@@ -865,6 +877,19 @@
             myId = 'p_' + Math.random().toString(36).substring(2, 7);
             document.getElementById('connStatusText').textContent = 'Menghubungkan ke Host...';
 
+            const attachIceDebug = (conn) => {
+                const pc = conn?.peerConnection;
+                if (!pc || pc._unoIceAttached) return;
+                pc._unoIceAttached = true;
+                pc.oniceconnectionstatechange = () => {
+                    console.log('[ICE State]', pc.iceConnectionState, 'connState:', pc.connectionState);
+                    if (pc.iceConnectionState === 'failed' && !isHost && roomCode) {
+                        clearTimeout(connectTimeoutTimer);
+                        document.getElementById('connStatusText').textContent = 'ICE Gagal';
+                    }
+                };
+            };
+
             const openClientPeer = (retryOnce = false) => {
                 peer = new Peer(PEER_CONFIG);
                 let connOpened = false;
@@ -872,14 +897,20 @@
                 connectTimeoutTimer = setTimeout(() => {
                     if (!connOpened && roomCode && !isHost) {
                         document.getElementById('connStatusText').textContent = 'Timeout Konek';
-                        showToast(`Gagal buka kanal P2P ke ${roomCode}. Cek kode room & jaringan.`, 'error');
+                        showToast(`Gagal buka kanal P2P ke ${roomCode}. Cek kode room, TURN & jaringan.`, 'error');
                     }
                 }, 8000);
 
-                peer.on('open', () => {
+                peer.on('open', (id) => {
+                    console.log('[PeerClient OPEN]', id, 'target:', 'uno_cangkulan_' + roomCode);
                     if (!peer || peer.destroyed) return;
                     hostConn = peer.connect('uno_cangkulan_' + roomCode, { reliable: true, serialization: 'json' });
+                    console.log('[PeerClient CONNECTING]', hostConn?.peer);
+                    attachIceDebug(hostConn);
+                    setTimeout(() => attachIceDebug(hostConn), 400);
+
                     const sendJoin = () => {
+                        console.log('[PeerClient CONN OPEN]', hostConn?.peer);
                         if (connOpened) return;
                         connOpened = true;
                         clearTimeout(connectTimeoutTimer);
@@ -887,11 +918,14 @@
                         startClientHeartbeat();
                         try {
                             hostConn.send({ type: 'join', player: { id: myId, name: myName, username: normalizeUsername(myName), avatar: selectedAvatar } });
-                        } catch (e) {}
+                        } catch (e) {
+                            console.warn('[PeerClient SEND JOIN ERR]', e);
+                        }
                         enterRoomUI();
                     };
                     hostConn.on('open', sendJoin);
                     hostConn.on('error', err => {
+                        console.warn('[PeerClient CONN ERR]', err?.type, err);
                         clearTimeout(connectTimeoutTimer);
                         if (!connOpened) {
                             document.getElementById('connStatusText').textContent = `Error: ${err?.type || 'conn'}`;

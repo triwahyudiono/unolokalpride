@@ -117,16 +117,6 @@
             </div>
         </div>
         <div class="flex items-center gap-1.5 sm:gap-2">
-            <button id="btnToggleBgm" type="button" onclick="toggleBgm()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-emerald-300 transition flex items-center gap-1" title="Toggle Background Music">
-                <i class="fa-solid fa-music"></i><span id="bgmLabel">BGM ON</span>
-            </button>
-            <button id="btnToggleSfx" type="button" onclick="toggleSfx()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300 transition flex items-center gap-1" title="Toggle Sound Effect">
-                <i class="fa-solid fa-volume-high"></i><span id="sfxLabel">SFX ON</span>
-            </button>
-            <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-cyan-300 cursor-pointer transition flex items-center gap-1" title="Override sementara suara UNO dengan file MP3 lokal">
-                <i class="fa-solid fa-file-audio"></i><span>MP3 UNO</span>
-                <input type="file" accept="audio/*" onchange="loadLocalUnoAudio(this)" class="hidden">
-            </label>
             <div id="headerRoomBadge" class="hidden items-center gap-1.5 bg-slate-800 border border-slate-600 px-2.5 py-1 rounded-lg text-xs">
                 <span class="text-slate-400">Room:</span>
                 <span id="headerRoomCode" class="font-mono font-bold text-amber-400 tracking-wider">-----</span>
@@ -391,6 +381,7 @@
     <script>
 	function toggleSettingsModal(show) {
     toggleModal('settingsModal', Boolean(show));
+    if (show) SoundEngine.syncLabels?.();
 }
 
 window.addEventListener('keydown', (e) => {
@@ -523,10 +514,19 @@ window.addEventListener('keydown', (e) => {
             }
             function setSfx(v) { sfxEnabled = Boolean(v); syncLabels(); }
             function syncLabels() {
-                const b = document.getElementById('bgmLabel'), s = document.getElementById('sfxLabel');
-                if (b) b.textContent = bgmEnabled ? 'BGM ON' : 'BGM OFF';
-                if (s) s.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
-            }
+    document.querySelectorAll('#bgmLabel').forEach((el) => {
+        el.textContent = bgmEnabled ? 'BGM ON' : 'BGM OFF';
+        el.className = bgmEnabled
+            ? 'px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300'
+            : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+    });
+    document.querySelectorAll('#sfxLabel').forEach((el) => {
+        el.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
+        el.className = sfxEnabled
+            ? 'px-2 py-0.5 rounded bg-amber-500/15 text-amber-300'
+            : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+    });
+}
             function consumeRemoteSfx(sfxEvent) {
                 if (!sfxEvent || !sfxEvent.id || sfxEvent.id === lastPlayedSfxId) return;
                 lastPlayedSfxId = sfxEvent.id;
@@ -1295,18 +1295,31 @@ peer.on('error', err => {
                 const p = gameState.players[pIdx];
                 if (!p || p.finishedRank !== null) return;
                 const rawIndices = Array.isArray(d.indices) ? d.indices : [d.index];
-                const sorted = [...new Set(rawIndices)].filter(i => i >= 0 && i < p.hand.length).sort((a, b) => b - a);
-                if (!sorted.length) return;
-                if (sorted.length > 1) {
-                    const values = sorted.map(i => p.hand[i].value);
+                const orderedIndices = [...new Set(rawIndices)].filter(i => i >= 0 && i < p.hand.length);
+                if (!orderedIndices.length) return;
+
+                const firstCard = p.hand[orderedIndices[0]];
+                if (!firstCard || !canPlay(firstCard)) return;
+
+                if (orderedIndices.length > 1) {
+                    const values = orderedIndices.map(i => p.hand[i].value);
                     if (!values.every(v => v === values[0])) return;
+                    const hasWild = orderedIndices.some(i => p.hand[i].color === 'wild');
+                    const allWild = orderedIndices.every(i => p.hand[i].color === 'wild');
+                    if (hasWild && !allWild) return;
                 }
-                const played = [];
-                sorted.forEach(i => played.unshift(p.hand.splice(i, 1)[0]));
+
+                const played = orderedIndices.map(i => p.hand[i]);
+                const chosenSet = new Set(orderedIndices);
+                p.hand = p.hand.filter((_, idx) => !chosenSet.has(idx));
+
                 played.forEach(c => gameState.discardPile.push(c));
                 syncUnoStateAfterHandChange(p);
+
                 const last = played[played.length - 1];
-                gameState.activeColor = last.color === 'wild' ? (COLORS.includes(d.color) ? d.color : 'red') : last.color;
+                gameState.activeColor = last.color === 'wild'
+                    ? (COLORS.includes(d.color) ? d.color : 'red')
+                    : last.color;
                 const activeBefore = gameState.players.filter(pl => pl.finishedRank === null);
                 const isOneVsOne = activeBefore.length === 2;
                 let skip = 1, reverseAsSkipTriggered = false, hasReverse = false;
@@ -1400,36 +1413,69 @@ peer.on('error', err => {
         function kumPlayer(targetId) { SoundEngine.unlock(); sendAction({ type: 'catchUno', catcherId: myId, targetId }); }
 
         function onCardClick(i) {
-            SoundEngine.unlock();
-            if (gameState.status !== 'playing') return;
-            const me = gameState.players.find(p => p.id === myId);
-            if (!me || me.finishedRank !== null || gameState.players[gameState.currentPlayerIndex]?.id !== myId) return showToast('Bukan giliranmu!', 'warn');
-            const card = me.hand[i]; if (!card) return;
-            if (!gameState.rules.multiStack) {
-                if (!canPlay(card)) return showToast(gameState.pendingDraw > 0 ? 'Tidak bisa menumpuk penalti!' : 'Kartu tidak cocok!', 'warn');
-                if (card.color === 'wild') { openColorPicker([i], card.value === '+4' ? 'Wild +4' : 'Wild'); return; }
-                pendingDrawnOption = null; sendAction({ type: 'play', playerId: myId, indices: [i], color: card.color }); return;
-            }
-            if (selectedCardIndices.includes(i)) selectedCardIndices = selectedCardIndices.filter(x => x !== i);
-            else if (selectedCardIndices.length === 0) { if (!canPlay(card)) return showToast('Kartu tidak cocok!', 'warn'); selectedCardIndices = [i]; }
-            else if (canStackWithSelected(card, me.hand)) selectedCardIndices.push(i);
-            else {
-                if (card.color === 'wild' && me.hand[selectedCardIndices[0]]?.color === 'wild') {
-                    showToast('Wild tidak bisa di-stack dengan Wild +4!', 'warn');
-                    return;
-                }
-                if (!canPlay(card)) return showToast('Tidak bisa di-stack!', 'warn');
-                selectedCardIndices = [i];
-            }
-            renderArena();
+    SoundEngine.unlock();
+    if (gameState.status !== 'playing') return;
+    const me = gameState.players.find(p => p.id === myId);
+    if (!me || me.finishedRank !== null || gameState.players[gameState.currentPlayerIndex]?.id !== myId) return showToast('Bukan giliranmu!', 'warn');
+    const card = me.hand[i]; if (!card) return;
+
+    if (!gameState.rules.multiStack) {
+        if (!canPlay(card)) return showToast(gameState.pendingDraw > 0 ? 'Tidak bisa menumpuk penalti!' : 'Kartu tidak cocok!', 'warn');
+        if (card.color === 'wild') { openColorPicker([i], card.value === '+4' ? 'Wild +4' : 'Wild'); return; }
+        pendingDrawnOption = null;
+        sendAction({ type: 'play', playerId: myId, indices: [i], color: card.color });
+        return;
+    }
+
+    // Jika kartu sudah dipilih: hanya boleh unselect dari akhir atau reset bila kartu pertama dilepas
+    if (selectedCardIndices.includes(i)) {
+        if (selectedCardIndices[0] === i) {
+            selectedCardIndices = [];
+        } else {
+            selectedCardIndices = selectedCardIndices.filter(x => x !== i);
         }
+        renderArena();
+        return;
+    }
+
+    // Klik pertama: wajib kartu yang bisa dimainkan di kondisi meja saat ini
+    if (selectedCardIndices.length === 0) {
+        if (!canPlay(card)) {
+            return showToast(gameState.pendingDraw > 0 ? 'Kartu pertama harus bisa menumpuk penalti!' : 'Kartu pertama harus sesuai warna/angka/aksi!', 'warn');
+        }
+        selectedCardIndices = [i];
+        renderArena();
+        return;
+    }
+
+    // Klik berikutnya (stack): samakan value, cegah campur Wild biasa dengan +4
+    const anchor = me.hand[selectedCardIndices[0]];
+    if (!anchor) { selectedCardIndices = []; renderArena(); return; }
+    if (card.value !== anchor.value) {
+        return showToast(`Stack hanya untuk kartu bernilai sama (${anchor.value}).`, 'warn');
+    }
+    if ((anchor.color === 'wild' && card.color !== 'wild') || (anchor.color !== 'wild' && card.color === 'wild')) {
+        return showToast('Kartu Wild tidak bisa dicampur dengan kartu berwarna dalam 1 stack.', 'warn');
+    }
+
+    selectedCardIndices.push(i);
+    renderArena();
+}
         function playSelectedCards() {
-            SoundEngine.unlock();
-            const me = gameState.players.find(p => p.id === myId); if (!me || !selectedCardIndices.length) return;
-            const idxs = [...selectedCardIndices], last = me.hand[idxs[idxs.length - 1]];
-            if (last?.color === 'wild') { openColorPicker(idxs, last.value === '+4' ? 'Wild +4' : 'Wild'); return; }
-            pendingDrawnOption = null; selectedCardIndices = []; sendAction({ type: 'play', playerId: myId, indices: idxs, color: last?.color || 'red' });
-        }
+    SoundEngine.unlock();
+    const me = gameState.players.find(p => p.id === myId);
+    if (!me || !selectedCardIndices.length) return;
+    const idxs = [...selectedCardIndices]; // pertahankan urutan klik asli
+    const last = me.hand[idxs[idxs.length - 1]];
+    if (!last) return;
+    if (last.color === 'wild') {
+        openColorPicker(idxs, last.value === '+4' ? 'Wild +4' : 'Wild');
+        return;
+    }
+    pendingDrawnOption = null;
+    selectedCardIndices = [];
+    sendAction({ type: 'play', playerId: myId, indices: idxs, color: last.color });
+}
         function playDrawnCardOption() {
             SoundEngine.unlock();
             const me = gameState.players.find(p => p.id === myId); if (!pendingDrawnOption || !me) return;

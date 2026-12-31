@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="icon" href="data:,">
     <title>UNO Cangkulan Remi Multiplayer</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -107,6 +108,10 @@
             <button id="btnToggleSfx" type="button" onclick="toggleSfx()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300 transition flex items-center gap-1" title="Toggle Sound Effect">
                 <i class="fa-solid fa-volume-high"></i><span id="sfxLabel">SFX ON</span>
             </button>
+            <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-cyan-300 cursor-pointer transition flex items-center gap-1" title="Override sementara suara UNO dengan file MP3 lokal">
+                <i class="fa-solid fa-file-audio"></i><span>MP3 UNO</span>
+                <input type="file" accept="audio/*" onchange="loadLocalUnoAudio(this)" class="hidden">
+            </label>
             <div id="headerRoomBadge" class="hidden items-center gap-1.5 bg-slate-800 border border-slate-600 px-2.5 py-1 rounded-lg text-xs">
                 <span class="text-slate-400">Room:</span>
                 <span id="headerRoomCode" class="font-mono font-bold text-amber-400 tracking-wider">-----</span>
@@ -345,7 +350,7 @@
                 iceTransportPolicy: 'all'
             }
         };
-        const UNO_AUDIO_URL = 'https://drive.google.com/uc?export=download&id=1wdxkfUe53cGOCRscRjFuWSPuDiKjRoxI';
+        const UNO_AUDIO_URL = 'https://triwahyudiono.github.io/unolokalpride/uno-shout.mp3';
         const COLORS = ['red', 'blue', 'green', 'yellow'];
         const COLOR_LABELS = { red: 'Merah', blue: 'Biru', green: 'Hijau', yellow: 'Kuning' };
         const COLOR_DOTS = { red: 'bg-red-500', blue: 'bg-blue-500', green: 'bg-green-500', yellow: 'bg-yellow-400' };
@@ -362,6 +367,8 @@
             { name: 'Bot_Ambyar', avatar: '🦊' },
             { name: 'Bot_Baper', avatar: '🐼' }
         ];
+
+        let customUnoBlobUrl = '';
 
         const SoundEngine = (() => {
             let ctx = null, bgmTimer = null, bgmStep = 0;
@@ -395,37 +402,21 @@
             }
             function playMattelUnoVoice() {
                 if (!sfxEnabled) return;
-                if (UNO_AUDIO_URL) {
-                    const audio = new Audio(UNO_AUDIO_URL);
+                const src = customUnoBlobUrl || UNO_AUDIO_URL;
+                if (src) {
+                    const audio = new Audio(src);
                     audio.volume = 1.0;
-                    audio.play().catch(() => {
+                    audio.play().catch((err) => {
+                        console.warn('Gagal memutar MP3 UNO:', err);
                         tone(523.25, 0.09, 'triangle', 0.14, 0);
                         tone(659.25, 0.09, 'triangle', 0.14, 0.07);
                         tone(783.99, 0.16, 'triangle', 0.16, 0.14);
-                        speakUnoFallback();
                     });
                     return;
                 }
                 tone(523.25, 0.09, 'triangle', 0.14, 0);
                 tone(659.25, 0.09, 'triangle', 0.14, 0.07);
                 tone(783.99, 0.16, 'triangle', 0.16, 0.14);
-                speakUnoFallback();
-            }
-            function speakUnoFallback() {
-                if (!('speechSynthesis' in window)) return;
-                try {
-                    window.speechSynthesis.cancel();
-                    const utter = new SpeechSynthesisUtterance('UNO!');
-                    utter.lang = 'en-US';
-                    utter.pitch = 1.32;
-                    utter.rate = 1.18;
-                    utter.volume = 1.0;
-                    const voices = window.speechSynthesis.getVoices();
-                    const preferred = voices.find(v => /en/i.test(v.lang) && /zira|google|english|female|aria|jenny/i.test(v.name))
-                        || voices.find(v => /en/i.test(v.lang));
-                    if (preferred) utter.voice = preferred;
-                    window.speechSynthesis.speak(utter);
-                } catch (e) {}
             }
             function playSfx(kind) {
                 if (!sfxEnabled) return;
@@ -485,13 +476,22 @@
 
         function toggleBgm() { SoundEngine.toggleBgm(); }
         function toggleSfx() { SoundEngine.toggleSfx(); }
+        function loadLocalUnoAudio(input) {
+            const file = input.files?.[0];
+            if (!file) return;
+            if (customUnoBlobUrl) URL.revokeObjectURL(customUnoBlobUrl);
+            customUnoBlobUrl = URL.createObjectURL(file);
+            SoundEngine.unlock();
+            SoundEngine.playSfx('uno');
+            showToast(`Suara UNO diganti ke: ${file.name}`, 'success');
+        }
 
         let selectedAvatar = '😎', selectedTheme = 'classic', lobbyBotCount = 0;
         let myId = null, myName = '', isHost = false, roomCode = '';
         let peer = null, hostConn = null, clientConns = {}, peerToPlayerId = {};
-        let heartbeatTimer = null, afkCheckTimer = null, clientReconnectTimer = null;
+        let heartbeatTimer = null, afkCheckTimer = null, clientReconnectTimer = null, connectTimeoutTimer = null;
         let botTimer = null, scheduledBotKey = null, pendingDrawnOption = null, pendingWildPlay = null;
-        let selectedCardIndices = [], arenaTickTimer = null, lastDirectionSeen = 1, lastRoundSeen = 0, turnSeq = 0;
+        let selectedCardIndices = [], arenaTickTimer = null, lastDirectionSeen = 1, lastRoundSeen = 0;
         let gameState = {
             status: 'lobby', round: 0, turnSeq: 0, players: [],
             rules: { initialCards: 7, stacking: true, multiStack: true, drawUntilMatch: false, jumpIn: false },
@@ -644,6 +644,7 @@
             clearInterval(arenaTickTimer); arenaTickTimer = null;
             stopClientHeartbeat(); stopHostAfkMonitor();
             clearTimeout(clientReconnectTimer); clientReconnectTimer = null;
+            clearTimeout(connectTimeoutTimer); connectTimeoutTimer = null;
             clearTimeout(botTimer); botTimer = null; scheduledBotKey = null;
             Object.values(clientConns).forEach(c => { try { c.close(); } catch (e) {} }); clientConns = {}; peerToPlayerId = {};
             try { hostConn?.close(); } catch (e) {} hostConn = null; try { peer?.destroy(); } catch (e) {} peer = null;
@@ -867,12 +868,21 @@
             const openClientPeer = (retryOnce = false) => {
                 peer = new Peer(PEER_CONFIG);
                 let connOpened = false;
+                clearTimeout(connectTimeoutTimer);
+                connectTimeoutTimer = setTimeout(() => {
+                    if (!connOpened && roomCode && !isHost) {
+                        document.getElementById('connStatusText').textContent = 'Timeout Konek';
+                        showToast(`Gagal buka kanal P2P ke ${roomCode}. Cek kode room & jaringan.`, 'error');
+                    }
+                }, 8000);
+
                 peer.on('open', () => {
                     if (!peer || peer.destroyed) return;
                     hostConn = peer.connect('uno_cangkulan_' + roomCode, { reliable: true, serialization: 'json' });
                     const sendJoin = () => {
                         if (connOpened) return;
                         connOpened = true;
+                        clearTimeout(connectTimeoutTimer);
                         document.getElementById('connStatusText').textContent = 'Terhubung';
                         startClientHeartbeat();
                         try {
@@ -881,6 +891,12 @@
                         enterRoomUI();
                     };
                     hostConn.on('open', sendJoin);
+                    hostConn.on('error', err => {
+                        clearTimeout(connectTimeoutTimer);
+                        if (!connOpened) {
+                            document.getElementById('connStatusText').textContent = `Error: ${err?.type || 'conn'}`;
+                        }
+                    });
                     hostConn.on('data', d => {
                         if (d.type === 'kicked') {
                             leaveRoom({ msg: `Anda dikeluarkan Host (${d.reason || 'AFK 20 detik'}).`, level: 'error' });
@@ -902,10 +918,8 @@
                             syncView();
                         } else if (d.type === 'toast') showToast(d.msg, d.level || 'info');
                     });
-                    hostConn.on('error', () => {
-                        if (!connOpened) document.getElementById('connStatusText').textContent = 'Gagal Konek';
-                    });
                     hostConn.on('close', () => {
+                        clearTimeout(connectTimeoutTimer);
                         stopClientHeartbeat();
                         if (roomCode && !isHost) {
                             document.getElementById('connStatusText').textContent = 'Terputus';
@@ -913,14 +927,17 @@
                     });
                 });
                 peer.on('error', err => {
+                    clearTimeout(connectTimeoutTimer);
+                    const errType = err?.type || 'unknown';
+                    console.warn('[PeerClient Error]', errType, err);
                     if (!retryOnce && !connOpened && roomCode && !isHost) {
-                        document.getElementById('connStatusText').textContent = 'Mencoba ulang...';
+                        document.getElementById('connStatusText').textContent = `Retry (${errType})...`;
                         try { peer?.destroy(); } catch (e) {}
                         clientReconnectTimer = setTimeout(() => openClientPeer(true), 1500);
                         return;
                     }
-                    const msg = err?.type === 'peer-unavailable' ? 'Room tidak ditemukan atau Host sedang refresh.' : 'Gagal terhubung ke Room.';
-                    document.getElementById('connStatusText').textContent = 'Gagal Konek';
+                    document.getElementById('connStatusText').textContent = `Gagal (${errType})`;
+                    const msg = errType === 'peer-unavailable' ? 'Room tidak ditemukan atau Host sedang refresh.' : `Gagal terhubung ke Room (${errType}).`;
                     showToast(msg, 'error');
                 });
             };
@@ -1509,7 +1526,6 @@
             const r = new URLSearchParams(window.location.search).get('room');
             if (r) document.getElementById('inputRoomCode').value = r.toUpperCase();
             renderSavedSessionsUI();
-            if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
         });
     </script>
 </body>

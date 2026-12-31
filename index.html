@@ -380,40 +380,42 @@
     </div>
 
     <script>
-	function toggleSettingsModal(show) {
-    toggleModal('settingsModal', Boolean(show));
-    if (show) SoundEngine.syncLabels?.();
-}
+        function toggleSettingsModal(show) {
+            toggleModal('settingsModal', Boolean(show));
+            if (show) SoundEngine.syncLabels?.();
+        }
 
-window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') toggleSettingsModal(false);
-});
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') toggleSettingsModal(false);
+        });
+
         const PEER_CONFIG = {
-    debug: 1,
-    config: {
-        iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            {
-                urls: [
-                    'turn:free.expressturn.com:3478?transport=udp',
-                    'turn:free.expressturn.com:3478?transport=tcp'
+            debug: 1,
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    {
+                        urls: [
+                            'turn:free.expressturn.com:3478?transport=udp',
+                            'turn:free.expressturn.com:3478?transport=tcp'
+                        ],
+                        username: '000000002114146189',
+                        credential: 'qnjEbYlfyDLwc3ckNhowpLOQS4E='
+                    }
                 ],
-                username: '000000002114146189',
-                credential: 'qnjEbYlfyDLwc3ckNhowpLOQS4E='
+                iceTransportPolicy: 'all',
+                iceCandidatePoolSize: 4
             }
-        ],
-        iceTransportPolicy: 'all',
-        iceCandidatePoolSize: 4
-    }
-};
+        };
 
         const UNO_AUDIO_URL = 'https://triwahyudiono.github.io/unolokalpride/uno-shout.mp3';
         const COLORS = ['red', 'blue', 'green', 'yellow'];
         const COLOR_LABELS = { red: 'Merah', blue: 'Biru', green: 'Hijau', yellow: 'Kuning' };
         const COLOR_DOTS = { red: 'bg-red-500', blue: 'bg-blue-500', green: 'bg-green-500', yellow: 'bg-yellow-400' };
         const BOT_TURN_DELAY_MS = 2000;
-        const UNO_PENALTY_WINDOW_MS = 3000;
+        const UNO_GRACE_MS = 1000;
+        const UNO_PENALTY_WINDOW_MS = UNO_GRACE_MS;
         const CHAT_TTL_MS = 6500;
         const AFK_KICK_THRESHOLD_MS = 20000;
         const HEARTBEAT_INTERVAL_MS = 5000;
@@ -515,26 +517,26 @@ window.addEventListener('keydown', (e) => {
             }
             function setSfx(v) { sfxEnabled = Boolean(v); syncLabels(); }
             function syncLabels() {
-    document.querySelectorAll('#bgmLabel').forEach((el) => {
-        el.textContent = bgmEnabled ? 'BGM ON' : 'BGM OFF';
-        el.className = bgmEnabled
-            ? 'px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300'
-            : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
-    });
-    document.querySelectorAll('#sfxLabel').forEach((el) => {
-        el.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
-        el.className = sfxEnabled
-            ? 'px-2 py-0.5 rounded bg-amber-500/15 text-amber-300'
-            : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
-    });
-}
+                document.querySelectorAll('#bgmLabel').forEach((el) => {
+                    el.textContent = bgmEnabled ? 'BGM ON' : 'BGM OFF';
+                    el.className = bgmEnabled
+                        ? 'px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300'
+                        : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+                });
+                document.querySelectorAll('#sfxLabel').forEach((el) => {
+                    el.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
+                    el.className = sfxEnabled
+                        ? 'px-2 py-0.5 rounded bg-amber-500/15 text-amber-300'
+                        : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+                });
+            }
             function consumeRemoteSfx(sfxEvent) {
                 if (!sfxEvent || !sfxEvent.id || sfxEvent.id === lastPlayedSfxId) return;
                 lastPlayedSfxId = sfxEvent.id;
                 playSfx(sfxEvent.kind);
             }
             return {
-                unlock, playSfx, startBgm, stopBgm, consumeRemoteSfx,
+                unlock, playSfx, startBgm, stopBgm, consumeRemoteSfx, syncLabels,
                 toggleBgm: () => setBgm(!bgmEnabled),
                 toggleSfx: () => setSfx(!sfxEnabled),
                 markSeen: (id) => { if (id) lastPlayedSfxId = id; }
@@ -551,8 +553,8 @@ window.addEventListener('keydown', (e) => {
             SoundEngine.unlock();
             SoundEngine.playSfx('uno');
             showToast(`Suara UNO diganti ke: ${file.name}`, 'success');
-			const label = document.getElementById('unoAudioFileLabel');
-if (label) label.textContent = file.name;
+            const label = document.getElementById('unoAudioFileLabel');
+            if (label) label.textContent = file.name;
         }
 
         let selectedAvatar = '😎', selectedTheme = 'classic', lobbyBotCount = 0;
@@ -561,13 +563,50 @@ if (label) label.textContent = file.name;
         let heartbeatTimer = null, afkCheckTimer = null, clientReconnectTimer = null, connectTimeoutTimer = null;
         let botTimer = null, scheduledBotKey = null, pendingDrawnOption = null, pendingWildPlay = null;
         let selectedCardIndices = [], arenaTickTimer = null, lastDirectionSeen = 1, lastRoundSeen = 0;
+        let unoGraceTimer = null, botUnoShoutTimer = null, botUnoCatchTimer = null;
+
         let gameState = {
             status: 'lobby', round: 0, turnSeq: 0, players: [],
             rules: { initialCards: 7, stacking: true, multiStack: true, drawUntilMatch: false, jumpIn: false },
             deck: [], discardPile: [], activeColor: 'red', currentPlayerIndex: 0, direction: 1, pendingDraw: 0,
             lastLog: '', lastChat: null, chatLog: [], standings: [],
-            lastRoundWinnerId: null, hostUsername: '', lastSfx: null
+            lastRoundWinnerId: null, hostUsername: '', lastSfx: null,
+            unoGraceUntil: 0,
+            unoVulnerablePlayerId: null,
+            unoDeclaredMap: {}
         };
+
+        function clearUnoTimers() {
+            clearTimeout(unoGraceTimer); unoGraceTimer = null;
+            clearTimeout(botUnoShoutTimer); botUnoShoutTimer = null;
+            clearTimeout(botUnoCatchTimer); botUnoCatchTimer = null;
+        }
+
+        function resetUnoRoundState() {
+            clearUnoTimers();
+            gameState.unoGraceUntil = 0;
+            gameState.unoVulnerablePlayerId = null;
+            gameState.unoDeclaredMap = {};
+            gameState.players.forEach(p => {
+                p.unoSafe = false;
+                p.unoDeadlineAt = 0;
+                p.unoTurnKey = '';
+            });
+        }
+
+        function clearUnoForPlayer(playerId) {
+            if (gameState.unoVulnerablePlayerId === playerId) {
+                gameState.unoVulnerablePlayerId = null;
+                clearTimeout(botUnoCatchTimer); botUnoCatchTimer = null;
+            }
+            if (gameState.unoDeclaredMap) {
+                delete gameState.unoDeclaredMap[playerId];
+            }
+            if (gameState.unoGraceUntil) {
+                const target = gameState.players.find(p => p.id === playerId);
+                if (!target || target.hand.length !== 1) gameState.unoGraceUntil = 0;
+            }
+        }
 
         function emitSfx(kind) {
             const ev = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, kind };
@@ -702,8 +741,9 @@ if (label) label.textContent = file.name;
                 arenaTickTimer = setInterval(() => {
                     updateChatVisibilityOnly();
                     renderUnoButton();
+                    renderOpponents();
                     if (isHost && gameState.status === 'playing') checkExpiredUnoDeadlines();
-                }, 500);
+                }, 250);
             }
         }
         function toggleModal(id, show) { document.getElementById(id)?.classList.toggle('hidden', !show); }
@@ -715,6 +755,7 @@ if (label) label.textContent = file.name;
             clearTimeout(clientReconnectTimer); clientReconnectTimer = null;
             clearTimeout(connectTimeoutTimer); connectTimeoutTimer = null;
             clearTimeout(botTimer); botTimer = null; scheduledBotKey = null;
+            clearUnoTimers();
             Object.values(clientConns).forEach(c => { try { c.close(); } catch (e) {} }); clientConns = {}; peerToPlayerId = {};
             try { hostConn?.close(); } catch (e) {} hostConn = null; try { peer?.destroy(); } catch (e) {} peer = null;
         }
@@ -725,7 +766,9 @@ if (label) label.textContent = file.name;
                 else saveHostSession();
             }
             cleanupPeer(); roomCode = ''; myId = null; isHost = false; pendingDrawnOption = null; pendingWildPlay = null; selectedCardIndices = [];
-            gameState.status = 'lobby'; gameState.players = []; gameState.standings = []; gameState.chatLog = []; gameState.lastChat = null; gameState.lastSfx = null; toggleModal('colorPickerModal', false);
+            gameState.status = 'lobby'; gameState.players = []; gameState.standings = []; gameState.chatLog = []; gameState.lastChat = null; gameState.lastSfx = null;
+            gameState.unoGraceUntil = 0; gameState.unoVulnerablePlayerId = null; gameState.unoDeclaredMap = {};
+            toggleModal('colorPickerModal', false);
             document.getElementById('headerRoomBadge').classList.add('hidden');
             document.getElementById('btnEndRoom').classList.add('hidden');
             document.getElementById('btnLeaveRoom').classList.add('hidden');
@@ -791,51 +834,49 @@ if (label) label.textContent = file.name;
                 }
             });
 
+            clearUnoForPlayer(targetId);
+
             const wasCurrentTurn = (idx === gameState.currentPlayerIndex);
-const currentTurnPlayerId = gameState.players[gameState.currentPlayerIndex]?.id;
+            const currentTurnPlayerId = gameState.players[gameState.currentPlayerIndex]?.id;
 
-gameState.players.splice(idx, 1);
-if (gameState.standings?.length) {
-    gameState.standings = gameState.standings.filter(s => s.id !== targetId);
-}
+            gameState.players.splice(idx, 1);
+            if (gameState.standings?.length) {
+                gameState.standings = gameState.standings.filter(s => s.id !== targetId);
+            }
 
-if (gameState.players.length === 0) {
-    gameState.currentPlayerIndex = 0;
-} else if (wasCurrentTurn) {
-    // Arahkan ke indeks yang sama (yang otomatis jadi pemain berikutnya setelah splice),
-    // lalu lompati pemain yang sudah finish jika ada.
-    gameState.currentPlayerIndex = idx % gameState.players.length;
-    let guard = 0;
-    while (
-        gameState.players[gameState.currentPlayerIndex]?.finishedRank !== null &&
-        guard < gameState.players.length
-    ) {
-        gameState.currentPlayerIndex = (gameState.currentPlayerIndex + gameState.direction + gameState.players.length) % gameState.players.length;
-        guard++;
-    }
-    gameState.turnSeq = (gameState.turnSeq || 0) + 1;
-} else {
-    const newIdx = gameState.players.findIndex(p => p.id === currentTurnPlayerId);
-    gameState.currentPlayerIndex = newIdx >= 0 ? newIdx : (idx % gameState.players.length);
-}
+            if (gameState.players.length === 0) {
+                gameState.currentPlayerIndex = 0;
+            } else if (wasCurrentTurn) {
+                gameState.currentPlayerIndex = idx % gameState.players.length;
+                let guard = 0;
+                while (
+                    gameState.players[gameState.currentPlayerIndex]?.finishedRank !== null &&
+                    guard < gameState.players.length
+                ) {
+                    gameState.currentPlayerIndex = (gameState.currentPlayerIndex + gameState.direction + gameState.players.length) % gameState.players.length;
+                    guard++;
+                }
+                gameState.turnSeq = (gameState.turnSeq || 0) + 1;
+            } else {
+                const newIdx = gameState.players.findIndex(p => p.id === currentTurnPlayerId);
+                gameState.currentPlayerIndex = newIdx >= 0 ? newIdx : (idx % gameState.players.length);
+            }
 
-if (gameState.status === 'playing') {
-    const active = gameState.players.filter(p => p.finishedRank === null);
-    if (active.length <= 1) {
-        finalizeRoundRankings(active[0] || null);
-    } else if (wasCurrentTurn) {
-        // Kalau pemain yang di-kick punya tumpukan penalti aktif, amankan agar tidak menggantung
-        gameState.pendingDraw = 0;
-    }
-}
+            if (gameState.status === 'playing') {
+                const active = gameState.players.filter(p => p.finishedRank === null);
+                if (active.length <= 1) {
+                    finalizeRoundRankings(active[0] || null);
+                } else if (wasCurrentTurn) {
+                    gameState.pendingDraw = 0;
+                }
+            }
 
-scheduledBotKey = null;
-const msg = `Host mengeluarkan ${target.name} (${reason}).`;
-gameState.lastLog = msg;
-broadcastToast(msg, 'warn');
-broadcast();
-if (gameState.status === 'playing') scheduleBot();
+            scheduledBotKey = null;
+            const msg = `Host mengeluarkan ${target.name} (${reason}).`;
+            gameState.lastLog = msg;
+            broadcastToast(msg, 'warn');
             broadcast();
+            if (gameState.status === 'playing') scheduleBot();
         }
 
         function makeBotPlayer(slotIndex) {
@@ -892,7 +933,10 @@ if (gameState.status === 'playing') scheduleBot();
                         deck: Array.isArray(saved.gameState.deck) ? [...saved.gameState.deck] : [],
                         discardPile: Array.isArray(saved.gameState.discardPile) ? [...saved.gameState.discardPile] : [],
                         standings: Array.isArray(saved.gameState.standings) ? [...saved.gameState.standings] : [],
-                        hostUsername: saved.hostUsername || myUser
+                        hostUsername: saved.hostUsername || myUser,
+                        unoGraceUntil: saved.gameState.unoGraceUntil || 0,
+                        unoVulnerablePlayerId: saved.gameState.unoVulnerablePlayerId || null,
+                        unoDeclaredMap: { ...(saved.gameState.unoDeclaredMap || {}) }
                     };
                     const hostPlayer = gameState.players.find(p => !p.isBot && normalizeUsername(p.name) === myUser) || gameState.players.find(p => !p.isBot);
                     if (hostPlayer) {
@@ -917,6 +961,9 @@ if (gameState.status === 'playing') scheduleBot();
                     gameState.hostUsername = myUser;
                     gameState.standings = [];
                     gameState.lastRoundWinnerId = null;
+                    gameState.unoGraceUntil = 0;
+                    gameState.unoVulnerablePlayerId = null;
+                    gameState.unoDeclaredMap = {};
                     gameState.players = [{ id: myId, name: myName, username: myUser, avatar: selectedAvatar, isBot: false, hand: [], finishedRank: null, chatBubble: null, unoSafe: false, unoDeadlineAt: 0, unoTurnKey: '', score: 0, lastSeenAt: now, isAfk20s: false }];
                     applyLobbyBotsToRoom();
                 }
@@ -944,26 +991,26 @@ if (gameState.status === 'playing') scheduleBot();
                 });
             });
             let hostReconnectTimer = null;
-peer.on('error', err => {
-    console.warn('[PeerHost ERR]', err?.type, err);
-    if (err?.type === 'unavailable-id' && canResumeHost) {
-        showToast('ID room masih ditahan server sebentar, memulihkan sesi lokal...', 'warn');
-        initHostRoom(true);
-        return;
-    }
-    if (err?.type === 'network' && peer && !peer.destroyed && isHost && roomCode) {
-        document.getElementById('connStatusText').textContent = 'Host Reconnect...';
-        clearTimeout(hostReconnectTimer);
-        hostReconnectTimer = setTimeout(() => {
-            if (peer && !peer.destroyed && peer.disconnected) {
-                try { peer.reconnect(); } catch (e) {}
-            }
-        }, 1500);
-        return;
-    }
-    showToast(err?.type === 'unavailable-id' ? 'Kode room sedang dipakai.' : 'Mode offline aktif (Host).', 'warn');
-    if (err?.type !== 'unavailable-id') initHostRoom(true);
-});
+            peer.on('error', err => {
+                console.warn('[PeerHost ERR]', err?.type, err);
+                if (err?.type === 'unavailable-id' && canResumeHost) {
+                    showToast('ID room masih ditahan server sebentar, memulihkan sesi lokal...', 'warn');
+                    initHostRoom(true);
+                    return;
+                }
+                if (err?.type === 'network' && peer && !peer.destroyed && isHost && roomCode) {
+                    document.getElementById('connStatusText').textContent = 'Host Reconnect...';
+                    clearTimeout(hostReconnectTimer);
+                    hostReconnectTimer = setTimeout(() => {
+                        if (peer && !peer.destroyed && peer.disconnected) {
+                            try { peer.reconnect(); } catch (e) {}
+                        }
+                    }, 1500);
+                    return;
+                }
+                showToast(err?.type === 'unavailable-id' ? 'Kode room sedang dipakai.' : 'Mode offline aktif (Host).', 'warn');
+                if (err?.type !== 'unavailable-id') initHostRoom(true);
+            });
         }
 
         function joinRoom() {
@@ -1159,6 +1206,7 @@ peer.on('error', err => {
                 p.lastSeenAt = now; p.isAfk20s = false;
                 if (typeof p.score !== 'number') p.score = 0;
             });
+            resetUnoRoundState();
             let first = drawOne(); while (first.color === 'wild') first = drawOne();
             gameState.discardPile.push(first); gameState.activeColor = first.color; gameState.status = 'playing';
             const starter = gameState.players[gameState.currentPlayerIndex];
@@ -1174,6 +1222,7 @@ peer.on('error', err => {
             }
         }
         function finalizeRoundRankings(lastRemainingPlayer) {
+            resetUnoRoundState();
             const total = gameState.players.length;
             const nextRank = gameState.players.filter(p => p.finishedRank !== null).length + 1;
             if (lastRemainingPlayer && lastRemainingPlayer.finishedRank === null) lastRemainingPlayer.finishedRank = nextRank;
@@ -1197,30 +1246,117 @@ peer.on('error', err => {
             gameState.lastLog = `Ronde ${gameState.round} selesai! Juara 1: ${champ?.name || '-'} (+3). Menunggu Host mulai lagi.`;
             emitSfx('win');
         }
+
+        function scheduleBotUnoShout(botId) {
+            clearTimeout(botUnoShoutTimer);
+            // 65% bot sempat teriak UNO dalam masa tenggang 1 detik, sisanya lupa agar bisa dihukum
+            if (Math.random() > 0.65) return;
+            const delay = 200 + Math.floor(Math.random() * 550);
+            botUnoShoutTimer = setTimeout(() => {
+                if (!isHost || gameState.status !== 'playing') return;
+                const bot = gameState.players.find(p => p.id === botId && p.isBot && p.finishedRank === null);
+                if (!bot || bot.hand.length !== 1) return;
+                gameState.unoDeclaredMap = gameState.unoDeclaredMap || {};
+                gameState.unoDeclaredMap[bot.id] = true;
+                bot.unoSafe = true;
+                bot.unoDeadlineAt = 0;
+                bot.chatBubble = { text: 'UNO!', ts: Date.now() };
+                if (gameState.unoVulnerablePlayerId === bot.id) gameState.unoVulnerablePlayerId = null;
+                gameState.unoGraceUntil = 0;
+                clearTimeout(unoGraceTimer); unoGraceTimer = null;
+                gameState.lastLog = `${bot.name} teriak UNO!`;
+                emitSfx('uno');
+                broadcastToast(`${bot.name} teriak UNO!`, 'success');
+                broadcast();
+            }, delay);
+        }
+
+        function scheduleBotUnoCatch(targetId) {
+            clearTimeout(botUnoCatchTimer);
+            const delay = 250 + Math.floor(Math.random() * 750);
+            botUnoCatchTimer = setTimeout(() => {
+                if (!isHost || gameState.status !== 'playing') return;
+                if (gameState.unoVulnerablePlayerId !== targetId) return;
+                const now = Date.now();
+                if (gameState.unoGraceUntil && now < gameState.unoGraceUntil) return;
+                const target = gameState.players.find(p => p.id === targetId && p.finishedRank === null);
+                if (!target || target.hand.length !== 1 || gameState.unoDeclaredMap?.[targetId]) return;
+                const botAccuser = gameState.players.find(p => p.isBot && p.finishedRank === null && p.id !== targetId);
+                if (!botAccuser) return;
+                applyUnoPenalty(target, `Bot ${botAccuser.name} hukum`);
+                broadcast();
+            }, delay);
+        }
+
+        function armUnoGraceForPlayer(p) {
+            const now = Date.now();
+            gameState.unoDeclaredMap = gameState.unoDeclaredMap || {};
+            if (p.hand.length === 1) {
+                if (gameState.unoDeclaredMap[p.id] || p.unoSafe) return;
+                gameState.unoGraceUntil = now + UNO_GRACE_MS;
+                gameState.unoVulnerablePlayerId = null;
+                p.unoDeadlineAt = gameState.unoGraceUntil;
+                clearTimeout(unoGraceTimer);
+                unoGraceTimer = setTimeout(() => {
+                    checkExpiredUnoDeadlines();
+                }, UNO_GRACE_MS + 30);
+                if (p.isBot) scheduleBotUnoShout(p.id);
+            } else {
+                p.unoSafe = false;
+                p.unoDeadlineAt = 0;
+                clearUnoForPlayer(p.id);
+            }
+        }
+
         function syncUnoStateAfterHandChange(p) {
             if (p.hand.length === 1) {
-                if (p.isBot) { p.unoSafe = Math.random() < 0.35; p.unoDeadlineAt = 0; }
-                else if (!p.unoSafe && !p.unoDeadlineAt) p.unoDeadlineAt = Date.now() + UNO_PENALTY_WINDOW_MS;
-            } else { p.unoSafe = false; p.unoDeadlineAt = 0; }
+                if (!p.unoDeadlineAt && !p.unoSafe) {
+                    armUnoGraceForPlayer(p);
+                }
+            } else {
+                p.unoSafe = false;
+                p.unoDeadlineAt = 0;
+                clearUnoForPlayer(p.id);
+            }
         }
+
         function applyUnoPenalty(target, reasonPrefix = 'Hukum') {
             target.hand.push(drawOne(), drawOne());
-            target.unoSafe = false; target.unoDeadlineAt = 0; target.chatBubble = { text: 'Lupa UNO! (+2)', ts: Date.now() };
+            target.unoSafe = false; target.unoDeadlineAt = 0; target.unoTurnKey = '';
+            target.chatBubble = { text: 'Lupa UNO! (+2)', ts: Date.now() };
+            clearUnoForPlayer(target.id);
+            gameState.unoGraceUntil = 0;
             const msg = `${reasonPrefix} "${target.name}" tidak teriak uno (+2 kartu)!`;
             gameState.lastLog = msg;
             emitSfx('penalty');
             broadcastToast(msg, 'warn');
         }
+
         function checkExpiredUnoDeadlines() {
             if (!isHost || gameState.status !== 'playing') return;
-            const now = Date.now(); let changed = false;
-            gameState.players.forEach(p => {
-                if (!p.isBot && p.finishedRank === null && p.hand.length === 1 && !p.unoSafe && p.unoDeadlineAt && now >= p.unoDeadlineAt) {
-                    applyUnoPenalty(p, 'Hukum'); changed = true;
+            const now = Date.now();
+            const targetId = gameState.unoVulnerablePlayerId;
+            if (targetId) {
+                const target = gameState.players.find(p => p.id === targetId);
+                if (!target || target.finishedRank !== null || target.hand.length !== 1 || gameState.unoDeclaredMap?.[targetId]) {
+                    gameState.unoVulnerablePlayerId = null;
                 }
-            });
-            if (changed) broadcast();
+                return;
+            }
+            if (!gameState.unoGraceUntil || now < gameState.unoGraceUntil) return;
+
+            const candidate = gameState.players.find(
+                p => p.finishedRank === null && p.hand.length === 1 && !gameState.unoDeclaredMap?.[p.id] && !p.unoSafe
+            );
+            gameState.unoGraceUntil = 0;
+            if (candidate) {
+                candidate.unoDeadlineAt = 0;
+                gameState.unoVulnerablePlayerId = candidate.id;
+                broadcast();
+                scheduleBotUnoCatch(candidate.id);
+            }
         }
+
         function canPlay(card) {
             const top = gameState.discardPile[gameState.discardPile.length - 1];
             if (!top) return true;
@@ -1310,12 +1446,20 @@ peer.on('error', err => {
                     if (hasWild && !allWild) return;
                 }
 
+                // Batas akhir hukuman UNO: pemain lain menjatuhkan kartu -> hangus
+                if (gameState.unoVulnerablePlayerId && gameState.unoVulnerablePlayerId !== p.id) {
+                    const prevVuln = gameState.players.find(x => x.id === gameState.unoVulnerablePlayerId);
+                    if (prevVuln) prevVuln.unoDeadlineAt = 0;
+                    gameState.unoVulnerablePlayerId = null;
+                    gameState.unoGraceUntil = 0;
+                    clearTimeout(botUnoCatchTimer); botUnoCatchTimer = null;
+                }
+
                 const played = orderedIndices.map(i => p.hand[i]);
                 const chosenSet = new Set(orderedIndices);
                 p.hand = p.hand.filter((_, idx) => !chosenSet.has(idx));
 
                 played.forEach(c => gameState.discardPile.push(c));
-                syncUnoStateAfterHandChange(p);
 
                 const last = played[played.length - 1];
                 gameState.activeColor = last.color === 'wild'
@@ -1331,7 +1475,9 @@ peer.on('error', err => {
                     else if (c.value === 'reverse') { hasReverse = true; gameState.direction *= -1; if (isOneVsOne) { skip += 1; reverseAsSkipTriggered = true; } }
                 });
                 emitSfx(hasReverse ? 'reverse' : 'play');
+
                 if (p.hand.length === 0) {
+                    clearUnoForPlayer(p.id);
                     const rankAssigned = gameState.players.filter(pl => pl.finishedRank !== null).length + 1;
                     p.finishedRank = rankAssigned;
                     if (rankAssigned === 1) gameState.lastRoundWinnerId = p.id;
@@ -1346,6 +1492,7 @@ peer.on('error', err => {
                         broadcastToast(`${p.name} selesai di posisi #${rankAssigned}!`, 'success');
                     }
                 } else {
+                    armUnoGraceForPlayer(p);
                     gameState.currentPlayerIndex = pIdx; advanceTurn(skip);
                     gameState.lastLog = `${p.name} buang ${played.length}x ${last.value}${reverseAsSkipTriggered ? ' (1v1 Reverse = Skip)' : ''}`;
                 }
@@ -1365,23 +1512,37 @@ peer.on('error', err => {
             } else if (d.type === 'passDrawn') { pendingDrawnOption = null; advanceTurn(1); scheduledBotKey = null; broadcast(); scheduleBot(); }
             else if (d.type === 'callUno') {
                 if (gameState.status !== 'playing') return;
-                const pIdx = gameState.players.findIndex(x => x.id === d.playerId);
-                const p = gameState.players[pIdx];
-                if (!p || p.finishedRank !== null || pIdx !== gameState.currentPlayerIndex) return;
-                const turnKey = getCurrentTurnKey();
-                if (p.unoTurnKey === turnKey) return;
+                const p = gameState.players.find(x => x.id === d.playerId);
+                if (!p || p.finishedRank !== null || p.hand.length !== 1) return;
+                gameState.unoDeclaredMap = gameState.unoDeclaredMap || {};
+                if (gameState.unoDeclaredMap[p.id] || p.unoSafe) return;
                 const now = Date.now();
-                p.unoTurnKey = turnKey;
+                gameState.unoDeclaredMap[p.id] = true;
+                p.unoTurnKey = getCurrentTurnKey();
                 p.unoSafe = true;
                 p.unoDeadlineAt = 0;
                 p.chatBubble = { text: 'UNO!', ts: now };
+                if (gameState.unoVulnerablePlayerId === p.id) gameState.unoVulnerablePlayerId = null;
+                gameState.unoGraceUntil = 0;
+                clearTimeout(unoGraceTimer); unoGraceTimer = null;
+                clearTimeout(botUnoCatchTimer); botUnoCatchTimer = null;
                 gameState.lastLog = `${p.name} teriak UNO!`;
                 emitSfx('uno');
                 broadcastToast(`${p.name} teriak UNO!`, 'success');
                 broadcast();
             } else if (d.type === 'catchUno') {
-                const target = gameState.players.find(x => x.id === d.targetId);
-                if (target && target.hand.length === 1 && !target.unoSafe) { applyUnoPenalty(target, 'Hukum'); broadcast(); }
+                if (gameState.status !== 'playing') return;
+                checkExpiredUnoDeadlines();
+                const targetId = d.targetId || gameState.unoVulnerablePlayerId;
+                const target = gameState.players.find(x => x.id === targetId);
+                if (!target || target.finishedRank !== null || target.hand.length !== 1) return;
+                if (gameState.unoVulnerablePlayerId !== target.id) return;
+                if (gameState.unoDeclaredMap?.[target.id] || target.unoSafe) return;
+                if (gameState.unoGraceUntil && Date.now() < gameState.unoGraceUntil) return;
+                const accuser = gameState.players.find(x => x.id === d.catcherId);
+                const prefix = accuser ? `${accuser.name} hukum` : 'Hukum';
+                applyUnoPenalty(target, prefix);
+                broadcast();
             } else if (d.type === 'chat') {
                 const text = String(d.text || '').trim().slice(0, 120);
                 if (!text) return;
@@ -1403,80 +1564,72 @@ peer.on('error', err => {
         function callUno() {
             SoundEngine.unlock();
             if (gameState.status !== 'playing') return showToast('UNO hanya bisa saat ronde berjalan.', 'warn');
-            const pIdx = gameState.players.findIndex(p => p.id === myId);
-            const me = gameState.players[pIdx];
+            const me = gameState.players.find(p => p.id === myId);
             if (!me || me.finishedRank !== null) return showToast('Pemain tidak aktif.', 'warn');
-            if (pIdx !== gameState.currentPlayerIndex) return showToast('UNO hanya saat giliranmu!', 'warn');
-            const turnKey = getCurrentTurnKey();
-            if (me.unoTurnKey === turnKey) return showToast('UNO sudah dipakai di giliran ini.', 'info');
+            if (me.hand.length !== 1) return showToast('Teriak UNO saat tersisa 1 kartu!', 'warn');
+            if (gameState.unoDeclaredMap?.[myId] || me.unoSafe) return showToast('Kamu sudah teriak UNO.', 'info');
             sendAction({ type: 'callUno', playerId: myId });
         }
         function kumPlayer(targetId) { SoundEngine.unlock(); sendAction({ type: 'catchUno', catcherId: myId, targetId }); }
 
         function onCardClick(i) {
-    SoundEngine.unlock();
-    if (gameState.status !== 'playing') return;
-    const me = gameState.players.find(p => p.id === myId);
-    if (!me || me.finishedRank !== null || gameState.players[gameState.currentPlayerIndex]?.id !== myId) return showToast('Bukan giliranmu!', 'warn');
-    const card = me.hand[i]; if (!card) return;
+            SoundEngine.unlock();
+            if (gameState.status !== 'playing') return;
+            const me = gameState.players.find(p => p.id === myId);
+            if (!me || me.finishedRank !== null || gameState.players[gameState.currentPlayerIndex]?.id !== myId) return showToast('Bukan giliranmu!', 'warn');
+            const card = me.hand[i]; if (!card) return;
 
-    if (!gameState.rules.multiStack) {
-        if (!canPlay(card)) return showToast(gameState.pendingDraw > 0 ? 'Tidak bisa menumpuk penalti!' : 'Kartu tidak cocok!', 'warn');
-        if (card.color === 'wild') { openColorPicker([i], card.value === '+4' ? 'Wild +4' : 'Wild'); return; }
-        pendingDrawnOption = null;
-        sendAction({ type: 'play', playerId: myId, indices: [i], color: card.color });
-        return;
-    }
+            if (!gameState.rules.multiStack) {
+                if (!canPlay(card)) return showToast(gameState.pendingDraw > 0 ? 'Tidak bisa menumpuk penalti!' : 'Kartu tidak cocok!', 'warn');
+                if (card.color === 'wild') { openColorPicker([i], card.value === '+4' ? 'Wild +4' : 'Wild'); return; }
+                pendingDrawnOption = null;
+                sendAction({ type: 'play', playerId: myId, indices: [i], color: card.color });
+                return;
+            }
 
-    // Jika kartu sudah dipilih: hanya boleh unselect dari akhir atau reset bila kartu pertama dilepas
-    if (selectedCardIndices.includes(i)) {
-        if (selectedCardIndices[0] === i) {
-            selectedCardIndices = [];
-        } else {
-            selectedCardIndices = selectedCardIndices.filter(x => x !== i);
+            if (selectedCardIndices.includes(i)) {
+                if (selectedCardIndices[0] === i) selectedCardIndices = [];
+                else selectedCardIndices = selectedCardIndices.filter(x => x !== i);
+                renderArena();
+                return;
+            }
+
+            if (selectedCardIndices.length === 0) {
+                if (!canPlay(card)) {
+                    return showToast(gameState.pendingDraw > 0 ? 'Kartu pertama harus bisa menumpuk penalti!' : 'Kartu pertama harus sesuai warna/angka/aksi!', 'warn');
+                }
+                selectedCardIndices = [i];
+                renderArena();
+                return;
+            }
+
+            const anchor = me.hand[selectedCardIndices[0]];
+            if (!anchor) { selectedCardIndices = []; renderArena(); return; }
+            if (card.value !== anchor.value) {
+                return showToast(`Stack hanya untuk kartu bernilai sama (${anchor.value}).`, 'warn');
+            }
+            if ((anchor.color === 'wild' && card.color !== 'wild') || (anchor.color !== 'wild' && card.color === 'wild')) {
+                return showToast('Kartu Wild tidak bisa dicampur dengan kartu berwarna dalam 1 stack.', 'warn');
+            }
+
+            selectedCardIndices.push(i);
+            renderArena();
         }
-        renderArena();
-        return;
-    }
-
-    // Klik pertama: wajib kartu yang bisa dimainkan di kondisi meja saat ini
-    if (selectedCardIndices.length === 0) {
-        if (!canPlay(card)) {
-            return showToast(gameState.pendingDraw > 0 ? 'Kartu pertama harus bisa menumpuk penalti!' : 'Kartu pertama harus sesuai warna/angka/aksi!', 'warn');
-        }
-        selectedCardIndices = [i];
-        renderArena();
-        return;
-    }
-
-    // Klik berikutnya (stack): samakan value, cegah campur Wild biasa dengan +4
-    const anchor = me.hand[selectedCardIndices[0]];
-    if (!anchor) { selectedCardIndices = []; renderArena(); return; }
-    if (card.value !== anchor.value) {
-        return showToast(`Stack hanya untuk kartu bernilai sama (${anchor.value}).`, 'warn');
-    }
-    if ((anchor.color === 'wild' && card.color !== 'wild') || (anchor.color !== 'wild' && card.color === 'wild')) {
-        return showToast('Kartu Wild tidak bisa dicampur dengan kartu berwarna dalam 1 stack.', 'warn');
-    }
-
-    selectedCardIndices.push(i);
-    renderArena();
-}
         function playSelectedCards() {
-    SoundEngine.unlock();
-    const me = gameState.players.find(p => p.id === myId);
-    if (!me || !selectedCardIndices.length) return;
-    const idxs = [...selectedCardIndices]; // pertahankan urutan klik asli
-    const last = me.hand[idxs[idxs.length - 1]];
-    if (!last) return;
-    if (last.color === 'wild') {
-        openColorPicker(idxs, last.value === '+4' ? 'Wild +4' : 'Wild');
-        return;
-    }
-    pendingDrawnOption = null;
-    selectedCardIndices = [];
-    sendAction({ type: 'play', playerId: myId, indices: idxs, color: last.color });
-}
+            SoundEngine.unlock();
+            const me = gameState.players.find(p => p.id === myId);
+            if (!me || !selectedCardIndices.length) return;
+            const idxs = [...selectedCardIndices];
+            const last = me.hand[idxs[idxs.length - 1]];
+            if (!last) return;
+            if (last.color === 'wild') {
+                openColorPicker(idxs, last.value === '+4' ? 'Wild +4' : 'Wild');
+                return;
+            }
+            pendingDrawnOption = null;
+            selectedCardIndices = [];
+            sendAction({ type: 'play', playerId: myId, indices: idxs, color: last.color });
+        }
         function playDrawnCardOption() {
             SoundEngine.unlock();
             const me = gameState.players.find(p => p.id === myId); if (!pendingDrawnOption || !me) return;
@@ -1572,26 +1725,39 @@ peer.on('error', err => {
             const container = document.getElementById('opponentsContainer');
             const curr = gameState.players[gameState.currentPlayerIndex];
             const n = gameState.players.length;
-			const myIdx = gameState.players.findIndex(p => p.id === myId);
-			const others = [];
-			if (myIdx >= 0 && n > 1) {
-    		// Susun mulai dari pemain tepat setelah saya (searah jarum jam)
-    		for (let step = 1; step < n; step++) {
-        	others.push(gameState.players[(myIdx + step) % n]);
-    		}
-			} else {
-    		others.push(...gameState.players.filter(p => p.id !== myId));
-			};
+            const myIdx = gameState.players.findIndex(p => p.id === myId);
+            const others = [];
+            if (myIdx >= 0 && n > 1) {
+                for (let step = 1; step < n; step++) {
+                    others.push(gameState.players[(myIdx + step) % n]);
+                }
+            } else {
+                others.push(...gameState.players.filter(p => p.id !== myId));
+            }
             const me = gameState.players.find(p => p.id === myId);
             const now = Date.now();
+            const graceActive = Boolean(gameState.unoGraceUntil && now < gameState.unoGraceUntil);
 
-            const signature = JSON.stringify(gameState.players.map(p => [p.id, p.hand.length, p.finishedRank, p.unoSafe, p.isAfk20s, curr?.id === p.id]));
+            const signature = JSON.stringify(gameState.players.map(p => [
+                p.id, p.hand.length, p.finishedRank, p.unoSafe,
+                Boolean(gameState.unoDeclaredMap?.[p.id]),
+                gameState.unoVulnerablePlayerId === p.id,
+                graceActive && p.hand.length === 1,
+                p.isAfk20s, curr?.id === p.id
+            ]));
             if (container.dataset.sig !== signature) {
                 container.dataset.sig = signature;
                 const oppHtml = others.map((p, i) => {
                     const seat = getCircularSeatCoords(i, others.length);
                     const rankTag = p.finishedRank ? `<span class="text-[8px] bg-amber-400 text-slate-950 px-1 rounded font-extrabold">#${p.finishedRank}</span>` : '';
-                    const unoBadge = p.finishedRank === null && p.hand.length === 1 ? (p.unoSafe ? '<span class="text-[8px] bg-emerald-500 text-slate-950 px-1 rounded font-extrabold">UNO</span>' : '<span class="text-[8px] bg-rose-600 text-white px-1 rounded font-extrabold">NO UNO!</span>') : '';
+                    const isDeclared = Boolean(gameState.unoDeclaredMap?.[p.id] || p.unoSafe);
+                    const isVuln = gameState.unoVulnerablePlayerId === p.id && !graceActive;
+                    let unoBadge = '';
+                    if (p.finishedRank === null && p.hand.length === 1) {
+                        if (isDeclared) unoBadge = '<span class="text-[8px] bg-emerald-500 text-slate-950 px-1 rounded font-extrabold">UNO</span>';
+                        else if (isVuln) unoBadge = '<span class="text-[8px] bg-rose-600 text-white px-1 rounded font-extrabold">NO UNO!</span>';
+                        else if (graceActive) unoBadge = '<span class="text-[8px] bg-amber-400 text-slate-950 px-1 rounded font-extrabold">1s</span>';
+                    }
                     const afkBadge = (!p.isBot && p.isAfk20s) ? '<span class="text-[8px] bg-red-600 text-white px-1 rounded font-extrabold">AFK 20s</span>' : '';
                     const bubbleHtml = `<div data-chat-for="${p.id}" class="hidden chat-bubble bg-amber-400 text-slate-950 font-semibold text-[11px] px-2.5 py-0.5 rounded-full shadow"></div>`;
                     return `<div data-player-id="${p.id}" style="left:${seat.left.toFixed(1)}%; top:${seat.top.toFixed(1)}%;" class="opp-badge absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 z-20 ${p.finishedRank ? 'opacity-65' : ''}">
@@ -1624,7 +1790,9 @@ peer.on('error', err => {
             const afkTargets = isHost ? others.filter(p => !p.isBot && p.isAfk20s) : [];
             document.getElementById('afkKickButtonsContainer').innerHTML = afkTargets.map(p => `<button type="button" onclick="kickPlayerById('${p.id}', 'AFK 20 detik')" class="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold">Kick ${p.name} (AFK)</button>`).join('');
 
-            const vulnerable = others.filter(p => p.finishedRank === null && p.hand.length === 1 && !p.unoSafe);
+            const vulnerable = (!graceActive && gameState.unoVulnerablePlayerId)
+                ? others.filter(p => p.id === gameState.unoVulnerablePlayerId && p.finishedRank === null && p.hand.length === 1 && !gameState.unoDeclaredMap?.[p.id] && !p.unoSafe)
+                : [];
             document.getElementById('kumButtonsContainer').innerHTML = vulnerable.map(p => `<button type="button" onclick="kumPlayer('${p.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">Hukum "${p.name}" tidak teriak uno</button>`).join('');
             updateChatVisibilityOnly();
         }
@@ -1633,15 +1801,16 @@ peer.on('error', err => {
             const me = gameState.players[pIdx];
             const btnUno = document.getElementById('btnCallUno');
             if (!me) { btnUno.disabled = true; return; }
-            const isActiveTurn = gameState.status === 'playing' && me.finishedRank === null && pIdx === gameState.currentPlayerIndex;
-            const alreadyCalledThisTurn = me.unoTurnKey === getCurrentTurnKey();
-            btnUno.disabled = !isActiveTurn || alreadyCalledThisTurn;
-            const remSec = me.unoDeadlineAt ? Math.max(0, (me.unoDeadlineAt - Date.now()) / 1000) : 0;
-            if (alreadyCalledThisTurn) btnUno.textContent = 'UNO ✓';
-            else if (isActiveTurn && me.hand.length === 1 && !me.unoSafe && remSec > 0) btnUno.textContent = `UNO! (${remSec.toFixed(1)}s)`;
+            const isActiveRound = gameState.status === 'playing' && me.finishedRank === null;
+            const alreadyCalled = Boolean(gameState.unoDeclaredMap?.[myId] || me.unoSafe);
+            const remSec = gameState.unoGraceUntil ? Math.max(0, (gameState.unoGraceUntil - Date.now()) / 1000) : 0;
+            btnUno.disabled = !isActiveRound || me.hand.length !== 1 || alreadyCalled;
+            if (alreadyCalled) btnUno.textContent = 'UNO ✓';
+            else if (isActiveRound && me.hand.length === 1 && remSec > 0) btnUno.textContent = `UNO! (${remSec.toFixed(1)}s)`;
             else btnUno.textContent = 'UNO!';
-            btnUno.classList.toggle('ring-2', Boolean(isActiveTurn && !alreadyCalledThisTurn && me.hand.length <= 2 && !me.unoSafe));
-            btnUno.classList.toggle('ring-amber-300', Boolean(isActiveTurn && !alreadyCalledThisTurn && me.hand.length <= 2 && !me.unoSafe));
+            const highlight = isActiveRound && !alreadyCalled && me.hand.length <= 2;
+            btnUno.classList.toggle('ring-2', highlight);
+            btnUno.classList.toggle('ring-amber-300', highlight);
         }
         function scheduleBot() {
             if (!isHost || gameState.status !== 'playing') return;
@@ -1716,6 +1885,7 @@ peer.on('error', err => {
             if (r) document.getElementById('inputRoomCode').value = r.toUpperCase();
             renderSavedSessionsUI();
         });
-    </script>
+</script>
+
 </body>
 </html>

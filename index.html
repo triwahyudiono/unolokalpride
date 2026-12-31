@@ -91,7 +91,22 @@
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between theme-classic">
-    <header id="mainHeader" class="w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-700/70 px-3 py-2 flex items-center justify-between z-40 sticky top-0">
+    <div class="flex items-center gap-1.5 sm:gap-2">
+            <button id="btnOpenSettings" type="button" onclick="toggleSettingsModal(true)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-100 transition flex items-center gap-1.5" title="Buka Pengaturan Audio">
+                <i class="fa-solid fa-gear text-amber-400"></i><span>Pengaturan</span>
+            </button>
+            <div id="headerRoomBadge" class="hidden items-center gap-1.5 bg-slate-800 border border-slate-600 px-2.5 py-1 rounded-lg text-xs">
+                <span class="text-slate-400">Room:</span>
+                <span id="headerRoomCode" class="font-mono font-bold text-amber-400 tracking-wider">-----</span>
+                <button type="button" onclick="copyRoomCode()" class="text-slate-300 hover:text-white"><i class="fa-regular fa-copy"></i></button>
+            </div>
+            <button id="btnEndRoom" type="button" onclick="endRoomByHost()" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-extrabold text-slate-950 transition flex items-center gap-1">
+                <i class="fa-solid fa-trash-can"></i><span>Akhiri Room</span>
+            </button>
+            <button id="btnLeaveRoom" type="button" onclick="leaveRoom()" class="hidden px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white transition flex items-center gap-1">
+                <i class="fa-solid fa-right-from-bracket"></i><span>Lobby</span>
+            </button>
+        </div>
         <div class="flex items-center gap-2.5">
             <div class="w-11 h-8 rounded-xl bg-slate-950 border border-slate-600 flex items-center justify-center">
                 <span class="font-uno font-black text-yellow-300 text-xs">UNO</span>
@@ -337,7 +352,50 @@
         </div>
     </div>
 
+<!-- MODAL PENGATURAN -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)toggleSettingsModal(false)">
+        <div class="bg-slate-800 border border-slate-600 rounded-2xl max-w-sm w-full p-5 shadow-2xl animate-pop space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2.5">
+                <h3 class="font-uno text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-gear text-amber-400"></i> Pengaturan
+                </h3>
+                <button type="button" onclick="toggleSettingsModal(false)" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+                <button id="btnToggleBgm" type="button" onclick="toggleBgm()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-700/90 border border-slate-700 font-bold text-emerald-300 transition flex items-center justify-between">
+                    <span class="flex items-center gap-2"><i class="fa-solid fa-music"></i> Musik Latar</span>
+                    <span id="bgmLabel" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">BGM ON</span>
+                </button>
+
+                <button id="btnToggleSfx" type="button" onclick="toggleSfx()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-700/90 border border-slate-700 font-bold text-amber-300 transition flex items-center justify-between">
+                    <span class="flex items-center gap-2"><i class="fa-solid fa-volume-high"></i> Efek Suara</span>
+                    <span id="sfxLabel" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">SFX ON</span>
+                </button>
+
+                <label class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-700/90 border border-slate-700 font-bold text-cyan-300 cursor-pointer transition flex items-center justify-between">
+                    <span class="flex items-center gap-2"><i class="fa-solid fa-file-audio"></i> MP3 UNO Lokal</span>
+                    <span id="unoAudioFileLabel" class="text-[11px] text-slate-300 truncate max-w-[130px]">Default</span>
+                    <input type="file" accept="audio/*" onchange="loadLocalUnoAudio(this)" class="hidden">
+                </label>
+            </div>
+
+            <button type="button" onclick="toggleSettingsModal(false)" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition">
+                Selesai
+            </button>
+        </div>
+    </div>
+
     <script>
+	function toggleSettingsModal(show) {
+    toggleModal('settingsModal', Boolean(show));
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggleSettingsModal(false);
+});
         const PEER_CONFIG = {
     debug: 1,
     config: {
@@ -492,6 +550,8 @@
             SoundEngine.unlock();
             SoundEngine.playSfx('uno');
             showToast(`Suara UNO diganti ke: ${file.name}`, 'success');
+			const label = document.getElementById('unoAudioFileLabel');
+if (label) label.textContent = file.name;
         }
 
         let selectedAvatar = '😎', selectedTheme = 'classic', lobbyBotCount = 0;

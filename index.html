@@ -855,16 +855,27 @@
                     delete peerToPlayerId[conn.peer];
                 });
             });
-            peer.on('error', err => {
-                console.warn('[PeerHost ERR]', err?.type, err);
-                if (err?.type === 'unavailable-id' && canResumeHost) {
-                    showToast('ID room masih ditahan server sebentar, memulihkan sesi lokal...', 'warn');
-                    initHostRoom(true);
-                    return;
-                }
-                showToast(err?.type === 'unavailable-id' ? 'Kode room sedang dipakai.' : 'Mode offline aktif (Host).', 'warn');
-                if (err?.type !== 'unavailable-id') initHostRoom(true);
-            });
+            let hostReconnectTimer = null;
+peer.on('error', err => {
+    console.warn('[PeerHost ERR]', err?.type, err);
+    if (err?.type === 'unavailable-id' && canResumeHost) {
+        showToast('ID room masih ditahan server sebentar, memulihkan sesi lokal...', 'warn');
+        initHostRoom(true);
+        return;
+    }
+    if (err?.type === 'network' && peer && !peer.destroyed && isHost && roomCode) {
+        document.getElementById('connStatusText').textContent = 'Host Reconnect...';
+        clearTimeout(hostReconnectTimer);
+        hostReconnectTimer = setTimeout(() => {
+            if (peer && !peer.destroyed && peer.disconnected) {
+                try { peer.reconnect(); } catch (e) {}
+            }
+        }, 1500);
+        return;
+    }
+    showToast(err?.type === 'unavailable-id' ? 'Kode room sedang dipakai.' : 'Mode offline aktif (Host).', 'warn');
+    if (err?.type !== 'unavailable-id') initHostRoom(true);
+});
         }
 
         function joinRoom() {

@@ -4,12 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <link rel="icon" href="data:,">
-    <title>UNO Cangkulan Remi Multiplayer</title>
+    <title>UNO Lokalpride</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <style>
+        /* Sembunyikan scrollbar di #chatHistoryList tapi tetap bisa di-scroll */
+#chatHistoryList {
+    scrollbar-width: none;         /* Firefox */
+    -ms-overflow-style: none;      /* IE / Edge lama */
+}
+#chatHistoryList::-webkit-scrollbar {
+    display: none;                 /* Chrome, Safari, Edge, WebView HP */
+}
         html, body { overscroll-behavior: none; touch-action: manipulation; }
         body {
             font-family: 'Inter', sans-serif;

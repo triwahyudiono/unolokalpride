@@ -327,6 +327,10 @@
                 </div>
             </div>
             <div id="playerHandContainer" class="w-full max-w-5xl mx-auto flex items-end justify-center gap-2 overflow-x-auto py-2 px-2 min-h-[108px] bg-slate-900/80 border border-slate-700 rounded-2xl"></div>
+            <button id="btnToggleHandVisibility" type="button" onclick="toggleHandVisibility()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 transition flex items-center gap-1.5 shrink-0">
+    <i id="handVisibilityIcon" class="fa-solid fa-eye-slash text-amber-400"></i>
+    <span id="handVisibilityLabel">Sembunyikan</span>
+</button>
         </section>
     </main>
 
@@ -562,7 +566,7 @@
         let peer = null, hostConn = null, clientConns = {}, peerToPlayerId = {};
         let heartbeatTimer = null, afkCheckTimer = null, clientReconnectTimer = null, connectTimeoutTimer = null;
         let botTimer = null, scheduledBotKey = null, pendingDrawnOption = null, pendingWildPlay = null;
-        let selectedCardIndices = [], arenaTickTimer = null, lastDirectionSeen = 1, lastRoundSeen = 0;
+        let selectedCardIndices = [], handHidden = false, arenaTickTimer = null, lastDirectionSeen = 1, lastRoundSeen = 0;
         let unoGraceTimer = null, botUnoShoutTimer = null, botUnoCatchTimer = null;
 
         let gameState = {
@@ -575,6 +579,12 @@
             unoVulnerablePlayerId: null,
             unoDeclaredMap: {}
         };
+
+        function toggleHandVisibility() {
+            SoundEngine.unlock();
+            handHidden = !handHidden;
+            renderArena();
+        }
 
         function clearUnoTimers() {
             clearTimeout(unoGraceTimer); unoGraceTimer = null;
@@ -765,7 +775,7 @@
                 if (clearSavedForHost) removeHostSession(codeToClear);
                 else saveHostSession();
             }
-            cleanupPeer(); roomCode = ''; myId = null; isHost = false; pendingDrawnOption = null; pendingWildPlay = null; selectedCardIndices = [];
+            cleanupPeer(); roomCode = ''; myId = null; isHost = false; pendingDrawnOption = null; pendingWildPlay = null; selectedCardIndices = []; handHidden = false;
             gameState.status = 'lobby'; gameState.players = []; gameState.standings = []; gameState.chatLog = []; gameState.lastChat = null; gameState.lastSfx = null;
             gameState.unoGraceUntil = 0; gameState.unoVulnerablePlayerId = null; gameState.unoDeclaredMap = {};
             toggleModal('colorPickerModal', false);
@@ -1249,7 +1259,6 @@
 
         function scheduleBotUnoShout(botId) {
             clearTimeout(botUnoShoutTimer);
-            // 65% bot sempat teriak UNO dalam masa tenggang 1 detik, sisanya lupa agar bisa dihukum
             if (Math.random() > 0.65) return;
             const delay = 200 + Math.floor(Math.random() * 550);
             botUnoShoutTimer = setTimeout(() => {
@@ -1446,7 +1455,6 @@
                     if (hasWild && !allWild) return;
                 }
 
-                // Batas akhir hukuman UNO: pemain lain menjatuhkan kartu -> hangus
                 if (gameState.unoVulnerablePlayerId && gameState.unoVulnerablePlayerId !== p.id) {
                     const prevVuln = gameState.players.find(x => x.id === gameState.unoVulnerablePlayerId);
                     if (prevVuln) prevVuln.unoDeadlineAt = 0;
@@ -1574,6 +1582,7 @@
 
         function onCardClick(i) {
             SoundEngine.unlock();
+            if (handHidden) return showToast('Tampilkan kartu dulu sebelum membuang kartu.', 'info');
             if (gameState.status !== 'playing') return;
             const me = gameState.players.find(p => p.id === myId);
             if (!me || me.finishedRank !== null || gameState.players[gameState.currentPlayerIndex]?.id !== myId) return showToast('Bukan giliranmu!', 'warn');
@@ -1868,15 +1877,33 @@
             if (gameState.status === 'playing' && isMyTurn && selectedCardIndices.length > 0) { btnPlay.classList.remove('hidden'); btnClear.classList.remove('hidden'); document.getElementById('selectedCountLabel').textContent = selectedCardIndices.length; }
             else { btnPlay.classList.add('hidden'); btnClear.classList.add('hidden'); }
 
+            const btnHideHand = document.getElementById('btnToggleHandVisibility');
+            const hideIcon = document.getElementById('handVisibilityIcon');
+            const hideLabel = document.getElementById('handVisibilityLabel');
+            if (btnHideHand && hideIcon && hideLabel) {
+                hideIcon.className = handHidden ? 'fa-solid fa-eye text-emerald-400' : 'fa-solid fa-eye-slash text-amber-400';
+                hideLabel.textContent = handHidden ? 'Tampilkan' : 'Sembunyikan';
+            }
+
             document.getElementById('myHandCountBadge').textContent = `Kartu: ${me?.hand.length || 0}`;
             document.getElementById('myScoreBadge').textContent = `Skor: ${me?.score || 0}`;
             const hand = me?.hand || [];
-            document.getElementById('playerHandContainer').innerHTML = hand.map((c, i) => {
-                const isSelected = selectedCardIndices.includes(i);
-                const isStackHint = gameState.status === 'playing' && isMyTurn && !isSelected && canStackWithSelected(c, hand);
-                const cls = isSelected ? 'selected' : (isStackHint ? 'stack-hint' : (gameState.status === 'playing' && isMyTurn && canPlay(c) ? 'playable' : (gameState.status === 'playing' && isMyTurn ? 'dimmed' : '')));
-                return renderCardHTML(c, `hand-card ${cls}`, `onclick="onCardClick(${i})"`);
-            }).join('');
+            const handContainer = document.getElementById('playerHandContainer');
+            if (handHidden) {
+                handContainer.innerHTML = hand.length
+                    ? `<button type="button" onclick="toggleHandVisibility()" class="px-4 py-3 rounded-2xl bg-slate-900/95 border border-slate-600 text-xs font-bold text-amber-300 shadow-lg flex items-center gap-2">
+                           <i class="fa-solid fa-eye"></i>
+                           <span>${hand.length} Kartu Disembunyikan — Klik untuk Intip</span>
+                       </button>`
+                    : '';
+            } else {
+                handContainer.innerHTML = hand.map((c, i) => {
+                    const isSelected = selectedCardIndices.includes(i);
+                    const isStackHint = gameState.status === 'playing' && isMyTurn && !isSelected && canStackWithSelected(c, hand);
+                    const cls = isSelected ? 'selected' : (isStackHint ? 'stack-hint' : (gameState.status === 'playing' && isMyTurn && canPlay(c) ? 'playable' : (gameState.status === 'playing' && isMyTurn ? 'dimmed' : '')));
+                    return renderCardHTML(c, `hand-card ${cls}`, `onclick="onCardClick(${i})"`);
+                }).join('');
+            }
         }
         window.addEventListener('pagehide', () => { if (isHost && roomCode) saveHostSession(); });
         window.addEventListener('beforeunload', () => { if (isHost && roomCode) saveHostSession(); });
@@ -1886,6 +1913,7 @@
             renderSavedSessionsUI();
         });
 </script>
+
 
 </body>
 </html>

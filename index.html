@@ -334,7 +334,31 @@
             
         </section>
     </main>
-<-----chat history----->
+<div class="w-full max-w-2xl mx-auto mt-1.5 px-2 flex flex-col gap-1.5">
+    <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-[11px] text-slate-300">
+            <span id="myHandCountBadge" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-bold">Kartu: 0</span>
+            <span id="myScoreBadge" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-bold text-amber-300">Skor: 0</span>
+        </div>
+
+        <button id="btnToggleHandVisibility" type="button" onclick="toggleHandVisibility()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 transition flex items-center gap-1.5 shrink-0">
+            <i id="handVisibilityIcon" class="fa-solid fa-eye-slash text-amber-400"></i>
+            <span id="handVisibilityLabel">Sembunyikan</span>
+        </button>
+    </div>
+
+    <!-- Kotak History Chat (langsung tampil, menyesuaikan tinggi viewport arena) -->
+    <div id="chatHistoryPanel" class="w-full bg-slate-950/90 border border-slate-700/80 rounded-xl p-2.5 flex flex-col shadow-inner" style="height: clamp(76px, 18dvh, 210px);">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 pb-1 mb-1 border-b border-slate-800/80 shrink-0">
+            <span class="font-bold uppercase tracking-wider text-sky-300">History Chat</span>
+            <span id="chatHistoryCount">0 pesan</span>
+        </div>
+        <div id="chatHistoryList" class="flex-1 min-h-0 overflow-y-auto space-y-1 text-[11px] text-slate-300 pr-1">
+            <p class="text-slate-500 italic">Belum ada riwayat chat.</p>
+        </div>
+    </div>
+</div>
+    
     <!-- MODAL PILIH WARNA -->
     <div id="colorPickerModal" class="hidden fixed inset-0 z-[999] isolate">
     <!-- Backdrop blur terpisah (bukan pembungkus tombol) -->
@@ -630,46 +654,39 @@
             renderArena();
         }
 
-        function toggleChatHistory() {
-            SoundEngine.unlock();
-            chatHistoryOpen = !chatHistoryOpen;
-            renderChatHistory();
-        }
-
         function renderChatHistory() {
-            const panel = document.getElementById('chatHistoryPanel');
-            const list = document.getElementById('chatHistoryList');
-            const countEl = document.getElementById('chatHistoryCount');
-            const logs = Array.isArray(gameState.chatLog) ? gameState.chatLog : [];
+    const list = document.getElementById('chatHistoryList');
+    const countEl = document.getElementById('chatHistoryCount');
+    const logs = Array.isArray(gameState.chatLog) ? gameState.chatLog : [];
 
-            if (countEl) countEl.textContent = String(logs.length);
-            if (!panel || !list) return;
+    if (countEl) countEl.textContent = `${logs.length} pesan`;
+    if (!list) return;
 
-            panel.classList.toggle('hidden', !chatHistoryOpen);
-            if (!chatHistoryOpen) return;
+    const nearBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) <= 28;
 
-            if (!logs.length) {
-                list.innerHTML = '<p class="text-slate-500 italic">Belum ada riwayat chat.</p>';
-                return;
-            }
+    if (!logs.length) {
+        list.innerHTML = '<p class="text-slate-500 italic">Belum ada riwayat chat.</p>';
+        return;
+    }
 
-            list.innerHTML = logs.map(entry => {
-                const timeStr = entry.ts
-                    ? new Date(entry.ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-                    : '';
-                const isMe = entry.id === myId;
-                return `<div class="flex items-start justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1">
-                    <div class="min-w-0 break-words">
-                        <span class="mr-1">${escapeHtml(entry.avatar || '💬')}</span>
-                        <b class="${isMe ? 'text-emerald-300' : 'text-amber-300'}">${escapeHtml(entry.name || 'Pemain')}:</b>
-                        <span class="text-slate-200">${escapeHtml(entry.text || '')}</span>
-                    </div>
-                    <span class="text-[9px] text-slate-500 shrink-0">${timeStr}</span>
-                </div>`;
-            }).join('');
+    list.innerHTML = logs.map(entry => {
+        const timeStr = entry.ts
+            ? new Date(entry.ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            : '';
+        const isMe = entry.id === myId;
+        return `<div class="flex items-start justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1">
+            <div class="min-w-0 break-words">
+                <span class="mr-1">${escapeHtml(entry.avatar || '💬')}</span>
+                <b class="${isMe ? 'text-emerald-300' : 'text-amber-300'}">${escapeHtml(entry.name || 'Pemain')}:</b>
+                <span class="text-slate-200">${escapeHtml(entry.text || '')}</span>
+            </div>
+            <span class="text-[9px] text-slate-500 shrink-0">${timeStr}</span>
+        </div>`;
+    }).join('');
 
-            panel.scrollTop = panel.scrollHeight;
-        }
+    if (nearBottom) list.scrollTop = list.scrollHeight;
+}
+
 
         function clearUnoTimers() {
             clearTimeout(unoGraceTimer); unoGraceTimer = null;

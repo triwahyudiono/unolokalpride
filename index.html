@@ -510,10 +510,223 @@
 
         let customUnoBlobUrl = '';
 
+               const BGM_LOBBY_URL = 'https://triwahyudiono.github.io/unolokalpride/bgm-lobby.mp3';
+        const BGM_INGAME_URL = 'https://triwahyudiono.github.io/unolokalpride/bgm-ingame.mp3';
+
         const SoundEngine = (() => {
             let ctx = null, bgmTimer = null, bgmStep = 0;
             let bgmEnabled = true, sfxEnabled = true, lastPlayedSfxId = '';
-            const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 349.23, 440.00, 392.00];
+            let bgmMode = 'lobby'; // 'lobby' | 'game'
+            let bgmAudio = null, bgmAudioMode = '';
+
+            const tracks = {
+                lobby: {
+                    url: BGM_LOBBY_URL,
+                    tempoMs: 520,
+                    wave: 'sine',
+                    gain: 0.02,
+                    dur: 0.42,
+                    notes: [261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 392.00]
+                },
+                game: {
+                    url: BGM_INGAME_URL,
+                    tempoMs: 280,
+                    wave: 'triangle',
+                    gain: 0.032,
+                    dur: 0.22,
+                    notes: [329.63, 329.63, 392.00, 493.88, 523.25, 493.88, 440.00, 392.00]
+                }
+            };
+
+            function ensureCtx() {
+                if (!ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) ctx = new AC();
+                }
+                if (ctx && ctx.state === 'suspended') {
+                    ctx.resume().catch(() => {});
+                }
+                return ctx;
+            }
+
+            function tone(freq, dur, type = 'triangle', gainVal = 0.08, delay = 0) {
+                if (!sfxEnabled) return;
+                const c = ensureCtx();
+                if (!c) return;
+                const t = c.currentTime + delay;
+                const osc = c.createOscillator();
+                const g = c.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, t);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(gainVal, t + 0.015);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                osc.connect(g); g.connect(c.destination);
+                osc.start(t); osc.stop(t + dur + 0.02);
+            }
+
+            function playMattelUnoVoice() {
+                if (!sfxEnabled) return;
+                const src = customUnoBlobUrl || UNO_AUDIO_URL;
+                if (src) {
+                    const audio = new Audio(src);
+                    audio.volume = 1.0;
+                    audio.play().catch((err) => {
+                        console.warn('Gagal memutar MP3 UNO:', err);
+                        tone(523.25, 0.09, 'triangle', 0.14, 0);
+                        tone(659.25, 0.09, 'triangle', 0.14, 0.07);
+                        tone(783.99, 0.16, 'triangle', 0.16, 0.14);
+                    });
+                    return;
+                }
+                tone(523.25, 0.09, 'triangle', 0.14, 0);
+                tone(659.25, 0.09, 'triangle', 0.14, 0.07);
+                tone(783.99, 0.16, 'triangle', 0.16, 0.14);
+            }
+
+            function playSfx(kind) {
+                if (!sfxEnabled) return;
+                if (kind === 'uno') { playMattelUnoVoice(); return; }
+                if (kind === 'play') { tone(440, 0.08, 'sine', 0.11, 0); tone(587.33, 0.09, 'sine', 0.09, 0.05); return; }
+                if (kind === 'draw') { tone(280, 0.09, 'triangle', 0.1, 0); return; }
+                if (kind === 'reverse') { tone(620, 0.07, 'sawtooth', 0.07, 0); tone(420, 0.11, 'sawtooth', 0.07, 0.06); return; }
+                if (kind === 'penalty') { tone(190, 0.16, 'sawtooth', 0.11, 0); tone(140, 0.2, 'sawtooth', 0.1, 0.12); return; }
+                if (kind === 'win') { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, i * 0.09)); return; }
+                if (kind === 'chat') { tone(740, 0.06, 'sine', 0.06, 0); }
+            }
+
+            function startSynthBgm(track) {
+                if (!bgmEnabled || bgmTimer) return;
+                bgmTimer = setInterval(() => {
+                    if (!bgmEnabled) return;
+                    const c = ensureCtx();
+                    if (!c || c.state !== 'running') return;
+                    const f = track.notes[bgmStep % track.notes.length];
+                    bgmStep++;
+                    const t = c.currentTime;
+                    const osc = c.createOscillator();
+                    const g = c.createGain();
+                    osc.type = track.wave;
+                    osc.frequency.setValueAtTime(f, t);
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.linearRampToValueAtTime(track.gain, t + 0.04);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + track.dur);
+                    osc.connect(g); g.connect(c.destination);
+                    osc.start(t); osc.stop(t + track.dur + 0.02);
+                }, track.tempoMs);
+            }
+
+            function startBgm() {
+                if (!bgmEnabled) return;
+                const activeMode = bgmMode === 'game' ? 'game' : 'lobby';
+                const track = tracks[activeMode] || tracks.lobby;
+
+                if (track.url) {
+                    clearInterval(bgmTimer);
+                    bgmTimer = null;
+
+                    if (!bgmAudio || bgmAudioMode !== activeMode) {
+                        if (bgmAudio) {
+                            bgmAudio.pause();
+                            bgmAudio.src = '';
+                        }
+                        bgmAudio = new Audio(track.url);
+                        bgmAudio.loop = true;
+                        bgmAudio.volume = activeMode === 'game' ? 0.38 : 0.30;
+                        bgmAudio.preload = 'auto';
+                        bgmAudioMode = activeMode;
+                    }
+
+                    bgmAudio.play().catch((err) => {
+                        console.warn(`Gagal memutar BGM ${activeMode}, pakai synth fallback:`, err);
+                        startSynthBgm(track);
+                    });
+                    return;
+                }
+
+                startSynthBgm(track);
+            }
+
+            function stopBgm() {
+                clearInterval(bgmTimer);
+                bgmTimer = null;
+                if (bgmAudio) {
+                    bgmAudio.pause();
+                    bgmAudio.currentTime = 0;
+                }
+            }
+
+            function setBgmMode(nextMode) {
+                const normalized = nextMode === 'game' ? 'game' : 'lobby';
+                if (bgmMode === normalized && (bgmAudio || bgmTimer)) {
+                    if (bgmEnabled) startBgm();
+                    return;
+                }
+                bgmMode = normalized;
+                bgmStep = 0;
+                if (bgmAudio && bgmAudioMode !== normalized) {
+                    bgmAudio.pause();
+                    bgmAudio.src = '';
+                    bgmAudio = null;
+                    bgmAudioMode = '';
+                }
+                if (bgmEnabled) {
+                    clearInterval(bgmTimer);
+                    bgmTimer = null;
+                    startBgm();
+                }
+            }
+
+            function unlock() {
+                ensureCtx();
+                if (bgmEnabled) startBgm();
+            }
+
+            function setBgm(v) {
+                bgmEnabled = Boolean(v);
+                if (bgmEnabled) {
+                    ensureCtx();
+                    startBgm();
+                } else {
+                    stopBgm();
+                }
+                syncLabels();
+            }
+
+            function setSfx(v) {
+                sfxEnabled = Boolean(v);
+                syncLabels();
+            }
+
+            function syncLabels() {
+                document.querySelectorAll('#bgmLabel').forEach((el) => {
+                    el.textContent = bgmEnabled ? 'BGM ON' : 'BGM OFF';
+                    el.className = bgmEnabled
+                        ? 'px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300'
+                        : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+                });
+                document.querySelectorAll('#sfxLabel').forEach((el) => {
+                    el.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
+                    el.className = sfxEnabled
+                        ? 'px-2 py-0.5 rounded bg-amber-500/15 text-amber-300'
+                        : 'px-2 py-0.5 rounded bg-slate-700 text-slate-400';
+                });
+            }
+
+            function consumeRemoteSfx(sfxEvent) {
+                if (!sfxEvent || !sfxEvent.id || sfxEvent.id === lastPlayedSfxId) return;
+                lastPlayedSfxId = sfxEvent.id;
+                playSfx(sfxEvent.kind);
+            }
+
+            return {
+                unlock, playSfx, startBgm, stopBgm, consumeRemoteSfx, syncLabels, setBgmMode,
+                toggleBgm: () => setBgm(!bgmEnabled),
+                toggleSfx: () => setSfx(!sfxEnabled),
+                markSeen: (id) => { if (id) lastPlayedSfxId = id; }
+            };
+        })();
+
 
             function ensureCtx() {
                 if (!ctx) {

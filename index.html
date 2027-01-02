@@ -10,6 +10,25 @@
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
     <style>
+        /* Tutup celah ungu yang berasal dari #mainContainer */
+#mainContainer.in-game {
+    position: relative;
+    background: #020617; /* solid gelap agar pola ungu di bawah tidak tembus */
+    gap: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+}
+
+/* Pastikan anak langsung di dalam #mainContainer tidak menambah jarak kosong */
+#mainContainer.in-game > * {
+    margin-bottom: 0;
+}
+
+#mainContainer.in-game #chatHistoryPanel {
+    margin-top: 0 !important;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
         /* Sembunyikan scrollbar di #chatHistoryList tapi tetap bisa di-scroll */
 #chatHistoryList {
     scrollbar-width: none;         /* Firefox */
